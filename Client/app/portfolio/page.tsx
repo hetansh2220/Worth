@@ -111,7 +111,7 @@ export default function PortfolioPage() {
         <main>
             <div className="mx-auto max-w-[1500px] space-y-4 p-4 sm:space-y-6 sm:p-6 lg:p-7">
                 {/* 1. DISCOVER CREATORS SECTION */}
-                <section className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5 shadow-lg">
+                <section className="rounded-2xl surface-card p-4 sm:p-5 shadow-lg">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-2.5">
                             <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-[#151518] text-primary">
@@ -231,7 +231,7 @@ export default function PortfolioPage() {
                 <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
                     <section className="min-w-0 space-y-4 sm:space-y-5">
                         {/* Valuation Summary & Worth Chart */}
-                        <div className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5 shadow-lg">
+                        <div className="rounded-2xl surface-card p-4 sm:p-5 shadow-lg">
                             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <div className="flex items-center gap-2">
@@ -297,7 +297,7 @@ export default function PortfolioPage() {
                         </div>
 
                         {/* Recent Activity */}
-                        <section className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5 shadow-lg">
+                        <section className="rounded-2xl surface-card p-4 sm:p-5 shadow-lg">
                             <div className="flex items-center justify-between">
                                 <div>
                                     <h2 className="text-sm font-semibold text-[#F5F7FA]">
@@ -336,7 +336,7 @@ export default function PortfolioPage() {
 
                     {/* SIDE PANELS (Holdings, Watchlist) */}
                     <aside className="space-y-4 sm:space-y-5">
-                        <section className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5 shadow-lg">
+                        <section className="rounded-2xl surface-card p-4 sm:p-5 shadow-lg">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">
                                     My holdings
@@ -359,7 +359,7 @@ export default function PortfolioPage() {
                             </div>
                         </section>
 
-                        <section className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5 shadow-lg">
+                        <section className="rounded-2xl surface-card p-4 sm:p-5 shadow-lg">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">
                                     Watchlist

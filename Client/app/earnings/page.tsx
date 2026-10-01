@@ -153,7 +153,7 @@ export default function EarningsPage() {
                         {filters}
 
                         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                            <section className="flex flex-col rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                            <section className="flex flex-col rounded-2xl surface-card p-4 sm:p-5">
                                 <h2 className="text-xs text-[#8B9099]">Total earnings</h2>
                                 <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[#F5F7FA] sm:text-3xl">
                                     {formatMoney(totalEarnings)}
@@ -165,7 +165,7 @@ export default function EarningsPage() {
                                 />
                             </section>
 
-                            <section className="flex flex-col rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                            <section className="flex flex-col rounded-2xl surface-card p-4 sm:p-5">
                                 <h2 className="text-xs text-[#8B9099]">Total time holders</h2>
                                 <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[#F5F7FA] sm:text-3xl">
                                     {totalHolders}
@@ -200,7 +200,7 @@ export default function EarningsPage() {
                     <div className="mt-5 space-y-6 sm:mt-6 sm:space-y-8">
                         {filters}
 
-                        <section className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                        <section className="rounded-2xl surface-card p-4 sm:p-5">
                             <BarChart
                                 data={earningsSeries}
                                 formatValue={formatMoney}
@@ -215,7 +215,7 @@ export default function EarningsPage() {
                                     {formatMoney(totalEarnings)}
                                 </p>
                             </div>
-                            <div className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                            <div className="rounded-2xl surface-card p-4 sm:p-5">
                                 <p className="text-xs text-[#8B9099]">Your time holders</p>
                                 <p className="mt-1 text-xl font-semibold tabular-nums text-[#F5F7FA] sm:text-2xl">
                                     {totalHolders}
@@ -231,7 +231,7 @@ export default function EarningsPage() {
                                     return (
                                         <li
                                             key={event.id}
-                                            className="flex items-center gap-3 rounded-2xl border border-border bg-[#0D0D0F] px-3.5 py-3 sm:px-4"
+                                            className="flex items-center gap-3 rounded-2xl surface-card px-3.5 py-3 sm:px-4"
                                         >
                                             <div
                                                 className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
@@ -346,7 +346,7 @@ function HolderList({ holders, className = "" }: { holders: TimeHolder[]; classN
                 return (
                     <li
                         key={holder.id}
-                        className="flex items-center gap-3 rounded-2xl border border-border bg-[#0D0D0F] px-3.5 py-3 sm:px-4"
+                        className="flex items-center gap-3 rounded-2xl surface-card px-3.5 py-3 sm:px-4"
                     >
                         {holder.image ? (
                             <img

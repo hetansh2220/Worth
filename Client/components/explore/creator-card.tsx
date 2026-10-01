@@ -14,9 +14,14 @@ export type CreatorCardProps = {
     change: number;
     description: string;
     category?: string;
-    /** "compact" shrinks the image, type and spacing for dense rows. */
-    size?: "default" | "compact";
+    /**
+     * "compact" shrinks the image, type and spacing for dense rows;
+     * "responsive" is compact on phones and default from sm up.
+     */
+    size?: "default" | "compact" | "responsive";
     className?: string;
+    /** Overrides the image's aspect ratio class, e.g. "aspect-[3/2]". */
+    imageAspect?: string;
 };
 
 // Responsive grid for creator cards: columns are added only when each card
@@ -37,6 +42,59 @@ export function CreatorCardGrid({
     );
 }
 
+// Size-dependent classes. "responsive" is compact on phones and default from sm up;
+// every class is spelled out in full so Tailwind can detect it.
+const sizeStyles = {
+    default: {
+        card: "rounded-[28px] p-2",
+        imageWrap: "rounded-[22px]",
+        image: "aspect-[1/0.85]",
+        rating: "left-3 top-3 px-3 py-1.5 text-sm",
+        body: "px-2 pb-2 pt-4",
+        name: "text-base",
+        badge: "size-4",
+        username: "mt-1 text-xs",
+        description: "h-10 text-sm leading-5",
+        divider: "my-4",
+        price: "text-base",
+        unit: "text-sm",
+        change: "text-sm",
+        button: "mt-4",
+    },
+    compact: {
+        card: "rounded-[22px] p-1.5",
+        imageWrap: "rounded-[17px]",
+        image: "aspect-[16/10]",
+        rating: "left-2 top-2 px-2 py-0.5 text-[11px]",
+        body: "px-1.5 pb-1.5 pt-3",
+        name: "text-sm",
+        badge: "size-3.5",
+        username: "mt-0.5 text-[11px]",
+        description: "h-8 text-xs leading-4",
+        divider: "my-3",
+        price: "text-sm",
+        unit: "text-xs",
+        change: "text-xs",
+        button: "mt-3 h-8 text-xs",
+    },
+    responsive: {
+        card: "rounded-[22px] p-1.5 sm:rounded-[28px] sm:p-2",
+        imageWrap: "rounded-[17px] sm:rounded-[22px]",
+        image: "aspect-[16/10] sm:aspect-[1/0.85]",
+        rating: "left-2 top-2 px-2 py-0.5 text-[11px] sm:left-3 sm:top-3 sm:px-3 sm:py-1.5 sm:text-sm",
+        body: "px-1.5 pb-1.5 pt-3 sm:px-2 sm:pb-2 sm:pt-4",
+        name: "text-sm sm:text-base",
+        badge: "size-3.5 sm:size-4",
+        username: "mt-0.5 text-[11px] sm:mt-1 sm:text-xs",
+        description: "h-8 text-xs leading-4 sm:h-10 sm:text-sm sm:leading-5",
+        divider: "my-3 sm:my-4",
+        price: "text-sm sm:text-base",
+        unit: "text-xs sm:text-sm",
+        change: "text-xs sm:text-sm",
+        button: "mt-3 h-8 text-xs sm:mt-4 sm:h-10 sm:text-sm",
+    },
+};
+
 export function CreatorCard({
     name,
     username,
@@ -47,17 +105,16 @@ export function CreatorCard({
     description,
     size = "default",
     className = "",
+    imageAspect,
 }: CreatorCardProps) {
     const isPositive = change >= 0;
-    const compact = size === "compact";
+    const styles = sizeStyles[size];
     const cleanUsername = username.replace(/^@/, "");
     const href = `/creator/${cleanUsername}`;
 
     return (
         <div
-            className={`relative flex flex-col overflow-hidden border border-border bg-card ${
-                compact ? "rounded-[22px] p-1.5" : "rounded-[28px] p-2"
-            } ${
+            className={`relative flex flex-col overflow-hidden surface-card ${styles.card} ${
                 className || "w-[300px] shrink-0"
             }`}
         >
@@ -65,73 +122,39 @@ export function CreatorCard({
             <Link href={href} aria-label={`View ${name}`} className="absolute inset-0 z-0" />
 
             {/* pointer-events-none so clicks on the image fall through to the card link */}
-            <div
-                className={`pointer-events-none relative overflow-hidden ${
-                    compact ? "rounded-[17px]" : "rounded-[22px]"
-                }`}
-            >
+            <div className={`pointer-events relative overflow-hidden ${styles.imageWrap}`}>
                 <img
                     src={image}
                     alt={name}
-                    className={`w-full object-cover ${compact ? "aspect-[16/10]" : "aspect-[1/0.85]"}`}
+                    className={`w-full h-full ${imageAspect ?? styles.image}`}
                 />
 
-                <div
-                    className={`absolute rounded-full bg-black/60 font-medium text-white ${
-                        compact ? "left-2 top-2 px-2 py-0.5 text-[11px]" : "left-3 top-3 px-3 py-1.5 text-sm"
-                    }`}
-                >
+                <div className={`absolute rounded-full bg-black/60 font-medium text-white ${styles.rating}`}>
                     ★ {rating.toFixed(2)}
                 </div>
             </div>
 
-            <div className={`flex flex-1 flex-col ${compact ? "px-1.5 pb-1.5 pt-3" : "px-2 pb-2 pt-4"}`}>
+            <div className={`flex flex-1 flex-col ${styles.body}`}>
                 <div className="flex min-w-0 items-center gap-1.5">
-                    <h3
-                        className={`truncate font-semibold text-[#F5F7FA] ${
-                            compact ? "text-sm" : "text-base"
-                        }`}
-                    >
-                        {name}
-                    </h3>
-                    <BadgeCheck className={`shrink-0 text-primary ${compact ? "size-3.5" : "size-4"}`} />
+                    <h3 className={`truncate font-semibold text-[#F5F7FA] ${styles.name}`}>{name}</h3>
+                    <BadgeCheck className={`shrink-0 text-primary ${styles.badge}`} />
                 </div>
 
-                <p
-                    className={`truncate text-muted-foreground ${
-                        compact ? "mt-0.5 text-[11px]" : "mt-1 text-xs"
-                    }`}
-                >
-                    @{cleanUsername}
-                </p>
+                <p className={`truncate text-muted-foreground ${styles.username}`}>@{cleanUsername}</p>
 
-                <p
-                    className={`mt-1 line-clamp-2 text-muted-foreground ${
-                        compact ? "h-8 text-xs leading-4" : "h-10 text-sm leading-5"
-                    }`}
-                >
+                <p className={`mt-1 line-clamp-2 text-muted-foreground ${styles.description}`}>
                     {description}
                 </p>
 
-                <div className={`border-t border-border ${compact ? "my-3" : "my-4"}`} />
+                <div className={`border-t border-border ${styles.divider}`} />
 
                 <div className="flex items-center justify-between gap-2">
-                    <p
-                        className={`min-w-0 truncate font-semibold text-[#F5F7FA] ${
-                            compact ? "text-sm" : "text-base"
-                        }`}
-                    >
+                    <p className={`min-w-0 truncate font-semibold text-[#F5F7FA] ${styles.price}`}>
                         {price}
-                        <span
-                            className={`ml-1 font-normal text-muted-foreground ${
-                                compact ? "text-xs" : "text-sm"
-                            }`}
-                        >
-                            /min
-                        </span>
+                        <span className={`ml-1 font-normal text-muted-foreground ${styles.unit}`}>/min</span>
                     </p>
                     <p
-                        className={`shrink-0 font-medium ${compact ? "text-xs" : "text-sm"} ${
+                        className={`shrink-0 font-medium ${styles.change} ${
                             isPositive ? "text-green-500" : "text-red-500"
                         }`}
                     >
@@ -142,7 +165,7 @@ export function CreatorCard({
                 <Link
                     href={href}
                     className={buttonVariants({
-                        className: `relative z-10 w-full ${compact ? "mt-3 h-8 text-xs" : "mt-4"}`,
+                        className: `relative z-10 w-full ${styles.button}`,
                     })}
                 >
                     Buy time

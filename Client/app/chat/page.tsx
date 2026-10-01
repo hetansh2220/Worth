@@ -695,7 +695,7 @@ export default function ChatPage() {
                                     </div>
 
                                     {isDirect && activeChat.rate ? (
-                                        <div className="mx-4 mt-5 rounded-2xl border border-border bg-[#0D0D0F] p-4">
+                                        <div className="mx-4 mt-5 rounded-2xl surface-card p-4">
                                             <div className="flex items-end justify-between">
                                                 <div>
                                                     <p className="text-[11px] text-[#8B9099]">Price</p>

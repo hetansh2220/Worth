@@ -8,7 +8,6 @@ import { usePrivy } from "@privy-io/react-auth";
 
 import { WorthChart } from "@/components/charts/worth-chart";
 import { CreatorCard } from "@/components/explore/creator-card";
-import { PriceTicker } from "@/components/home/price-ticker";
 import { TrendingRow } from "@/components/home/trending-row";
 import { PageSpinner } from "@/components/layout/page-spinner";
 import { buttonVariants } from "@/components/ui/button";
@@ -57,8 +56,6 @@ export default function HomePage() {
 
     return (
         <main>
-            <PriceTicker creators={creators} />
-
             {/* Below xl everything stacks with Create market first; on xl it tops the right column. */}
             <div className="mx-auto grid max-w-[1600px] gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[auto_1fr]">
                 <Link
@@ -73,7 +70,7 @@ export default function HomePage() {
 
                 {/* LEFT: portfolio chart + trending creators */}
                 <div className="min-w-0 space-y-8 xl:col-start-1 xl:row-span-2 xl:row-start-1">
-                    <section className="rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                    <section>
                         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">My portfolio</h2>
@@ -130,7 +127,7 @@ export default function HomePage() {
                 {/* RIGHT: holdings, watchlist (on xl they stretch to match the left column) */}
                 <aside className="xl:col-start-2 xl:row-start-2">
                     <div className="grid gap-4 sm:grid-cols-2 xl:h-full xl:grid-cols-1 xl:grid-rows-2 xl:gap-5">
-                        <section className="flex flex-col rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                        <section className="flex flex-col rounded-2xl surface-card p-4 sm:p-5">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">My holdings</h2>
                                 <Wallet className="size-4 text-[#8B9099]" />
@@ -148,7 +145,7 @@ export default function HomePage() {
                             </div>
                         </section>
 
-                        <section className="flex flex-col rounded-2xl border border-border bg-[#0D0D0F] p-4 sm:p-5">
+                        <section className="flex flex-col rounded-2xl surface-card p-4 sm:p-5">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">Watchlist</h2>
                                 <BarChart3 className="size-4 text-[#8B9099]" />

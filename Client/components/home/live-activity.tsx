@@ -62,7 +62,7 @@ export function LiveActivity({ creators }: { creators: Creator[] }) {
     }, [creators]);
 
     return (
-        <section className="flex min-w-0 flex-col rounded-3xl border border-border bg-[#0D0D0F] p-5">
+        <section className="flex min-w-0 flex-col rounded-3xl surface-card p-5">
             <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-[#F5F7FA]">Live activity</h2>
                 <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#22C55E]">

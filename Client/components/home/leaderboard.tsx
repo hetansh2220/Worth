@@ -30,7 +30,7 @@ export function Leaderboard({ creators, limit = 5 }: { creators: Creator[]; limi
     }, [creators, board, limit]);
 
     return (
-        <section className="min-w-0 rounded-3xl border border-border bg-[#0D0D0F] p-5">
+        <section className="min-w-0 rounded-3xl surface-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                     <Trophy className="size-4 text-amber-400" />

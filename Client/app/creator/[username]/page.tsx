@@ -70,7 +70,7 @@ export default function CreatorProfilePage({
         return (
             <main>
                 <div className="mx-auto flex min-h-[calc(100svh-var(--shell-header-height))] max-w-[1400px] flex-col items-center justify-center px-5 text-center">
-                    <div className="flex size-16 items-center justify-center rounded-2xl border border-border bg-[#0D0D0F] text-[#8B9099]">
+                    <div className="flex size-16 items-center justify-center rounded-2xl surface-card text-[#8B9099]">
                         <UserX className="size-8" />
                     </div>
                     <h1 className="mt-5 text-2xl font-semibold text-[#F5F7FA]">
@@ -296,7 +296,7 @@ export default function CreatorProfilePage({
                                     </div>
 
                                     <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                                        <div className="flex flex-col justify-between rounded-2xl border border-border bg-[#0D0D0F] p-5 transition-colors hover:border-primary/40">
+                                        <div className="flex flex-col justify-between rounded-2xl surface-card p-5 transition-colors hover:border-primary/40">
                                             <div>
                                                 <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-[#0D0D0F] text-primary">
                                                     <MessageSquare className="size-5" />
@@ -331,7 +331,7 @@ export default function CreatorProfilePage({
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-col justify-between rounded-2xl border border-border bg-[#0D0D0F] p-5 transition-colors hover:border-primary/40">
+                                        <div className="flex flex-col justify-between rounded-2xl surface-card p-5 transition-colors hover:border-primary/40">
                                             <div>
                                                 <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-[#0D0D0F] text-primary">
                                                     <Users className="size-5" />
@@ -419,7 +419,7 @@ export default function CreatorProfilePage({
                                         </div>
                                     </div>
 
-                                    <div className="mt-5 h-[280px] rounded-2xl border border-border bg-[#0D0D0F] p-4">
+                                    <div className="mt-5 h-[280px] rounded-2xl surface-card p-4">
                                         <div className="relative flex h-full flex-col justify-between">
                                             <div className="absolute inset-x-0 top-1/4 border-t border-border" />
                                             <div className="absolute inset-x-0 top-1/2 border-t border-border" />
@@ -593,7 +593,7 @@ export default function CreatorProfilePage({
 
                     <div className="min-w-0">
                         <div className="space-y-5 lg:sticky lg:top-[calc(var(--shell-header-height)+1.5rem)]">
-                            <Card className="min-w-0 rounded-3xl border border-border bg-[#0D0D0F] p-5 shadow-xl sm:p-6">
+                            <Card className="min-w-0 rounded-3xl surface-card p-5 shadow-xl sm:p-6">
                                 <div className="grid grid-cols-2 rounded-xl border border-border bg-[#151518] p-1">
                                     <button
                                         type="button"
@@ -731,7 +731,7 @@ export default function CreatorProfilePage({
                                                         )
                                                     );
                                                 }}
-                                                className={`w-full appearance-none rounded-xl border bg-[#151518] py-2.5 pl-3.5 pr-12 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 ${
+                                                className={`w-full appearance-none rounded-xl border bg-[#151518] py-3.5 pl-3.5 pr-12 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 ${
                                                     isCustom
                                                         ? "border-primary ring-1 ring-primary/30"
                                                         : "border-border focus:border-primary/50"
@@ -785,7 +785,7 @@ export default function CreatorProfilePage({
                             </Card>
 
 
-                            <Card className="min-w-0 rounded-3xl border border-border bg-[#0D0D0F] p-5 shadow-xl sm:p-6">
+                            <Card className="min-w-0 rounded-3xl surface-card p-5 shadow-xl sm:p-6">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-sm font-semibold text-[#F5F7FA]">
                                         Your Position

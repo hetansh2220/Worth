@@ -33,7 +33,7 @@ export function FeaturedSpotlight({ creators }: { creators: Creator[] }) {
         <section
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
-            className="relative isolate overflow-hidden rounded-3xl border border-border bg-[#0D0D0F]"
+            className="relative isolate overflow-hidden rounded-3xl surface-card"
         >
             {/* Blurred portrait as ambient backdrop */}
             <img

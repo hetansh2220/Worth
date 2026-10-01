@@ -10,10 +10,12 @@ import {
     LogOut,
     MessageSquare,
     Settings,
-    X,
+    UserRound,
     type LucideIcon,
 } from "lucide-react";
 import { useLogout, usePrivy } from "@privy-io/react-auth";
+import { ApiError } from "@/api";
+import { useCurrentUser } from "@/hooks/users/use-current-user";
 
 type NavItem = {
     href: string;
@@ -58,14 +60,13 @@ export const appNavItems: NavItem[] = [
     },
 ];
 
-function useAuthAction(onDone?: () => void) {
+function useAuthAction() {
     const router = useRouter();
     const { ready, authenticated, login } = usePrivy();
     const { logout } = useLogout();
     const isSignedIn = ready && authenticated;
 
     const run = async () => {
-        onDone?.();
         if (isSignedIn) {
             await logout();
             router.replace("/");
@@ -80,6 +81,13 @@ function useAuthAction(onDone?: () => void) {
 export function AppSidebar({ className = "" }: { className?: string }) {
     const pathname = usePathname();
     const authAction = useAuthAction();
+    const currentUserQuery = useCurrentUser();
+    const username = currentUserQuery.data?.user?.username;
+    const profileMissing =
+        currentUserQuery.error instanceof ApiError &&
+        currentUserQuery.error.status === 404;
+    const profileHref = profileMissing ? "/complete-profile" : "/profile";
+    const profileActive = pathname === "/profile";
 
     return (
         <aside
@@ -121,7 +129,28 @@ export function AppSidebar({ className = "" }: { className?: string }) {
                 })}
             </nav>
 
-            <div className="flex w-full flex-col items-center border-t border-sidebar-border px-1.5 py-3">
+            <div className="flex w-full flex-col items-center gap-1.5 border-t border-sidebar-border px-1.5 py-3">
+                {authAction.isSignedIn ? (
+                    <Link
+                        href={profileHref}
+                        aria-current={profileActive ? "page" : undefined}
+                        title={username ? `@${username}` : "Profile"}
+                        className={`flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium transition-colors ${
+                            profileActive
+                                ? "bg-primary/10 text-primary"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        }`}
+                    >
+                        {username ? (
+                            <span className="flex size-[22px] items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                                {username.charAt(0).toUpperCase()}
+                            </span>
+                        ) : (
+                            <UserRound className="size-[18px]" />
+                        )}
+                        Profile
+                    </Link>
+                ) : null}
                 <button
                     type="button"
                     onClick={authAction.run}
@@ -132,92 +161,6 @@ export function AppSidebar({ className = "" }: { className?: string }) {
                 </button>
             </div>
         </aside>
-    );
-}
-
-export function MobileNavDrawer({
-    isOpen,
-    onClose,
-}: {
-    isOpen: boolean;
-    onClose: () => void;
-}) {
-    const pathname = usePathname();
-    const authAction = useAuthAction(onClose);
-
-    if (!isOpen) return null;
-
-    return (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-                className="fixed inset-0 bg-background/80 backdrop-blur-sm"
-                onClick={onClose}
-            />
-
-            <div className="relative z-10 flex w-[260px] max-w-[85vw] flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar p-5 shadow-2xl">
-                <div className="flex items-center justify-between border-b border-sidebar-border pb-4">
-                    <Link
-                        href="/home"
-                        onClick={onClose}
-                        className="flex items-center gap-2.5"
-                    >
-                        <Image
-                            src="/brand/logo.png"
-                            alt="Worth"
-                            width={34}
-                            height={34}
-                            className="size-8.5 rounded-lg"
-                        />
-                        <span className="text-base font-semibold tracking-tight text-foreground">
-                            WORTH
-                        </span>
-                    </Link>
-
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Close navigation"
-                        className="flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground"
-                    >
-                        <X className="size-4" />
-                    </button>
-                </div>
-
-                <nav className="mt-5 flex flex-1 flex-col gap-1.5">
-                    {appNavItems.map((item) => {
-                        const Icon = item.icon;
-                        const active = item.isActive(pathname);
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                onClick={onClose}
-                                aria-current={active ? "page" : undefined}
-                                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                                    active
-                                        ? "bg-primary/10 text-primary"
-                                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                                }`}
-                            >
-                                <Icon className="size-4" />
-                                <span>{item.label}</span>
-                            </Link>
-                        );
-                    })}
-                </nav>
-
-                <div className="flex flex-col gap-1.5 border-t border-sidebar-border pt-4">
-                    <button
-                        type="button"
-                        onClick={authAction.run}
-                        className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                        <LogOut className="size-4" />
-                        <span>{authAction.isSignedIn ? "Logout" : "Login"}</span>
-                    </button>
-                </div>
-            </div>
-        </div>
     );
 }
 
