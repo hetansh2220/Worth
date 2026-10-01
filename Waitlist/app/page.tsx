@@ -133,7 +133,7 @@ export default function Home() {
 
       <section className="relative min-h-[calc(100svh-64px)] overflow-hidden bg-[#050505] sm:min-h-[calc(100svh-72px)]">
         <div className="relative z-20 mx-auto flex min-h-[calc(100svh-64px)] max-w-[1320px] flex-col items-center justify-center px-4 pb-8 pt-6 text-center sm:min-h-[calc(100svh-72px)] sm:justify-start sm:px-8 sm:pb-[250px] sm:pt-16 md:pb-[280px] lg:pb-[305px] lg:pt-20">
-          <h1 className="max-w-4xl text-[60px] font-semibold leading-[0.96] tracking-normal text-[#F5F7FA] sm:text-6xl md:text-7xl lg:text-8xl">
+          <h1 className="max-w-4xl text-[50px] font-semibold leading-[0.96] tracking-normal text-[#F5F7FA] sm:text-6xl md:text-7xl lg:text-8xl">
             What&apos;s your
             <br />
             <span className="text-primary">time worth?</span>
@@ -221,7 +221,6 @@ export default function Home() {
       text-black
       transition-colors
       hover:bg-primary-600
-
       sm:min-h-0
       sm:w-[150px]
       sm:rounded-[12px]
