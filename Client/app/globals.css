@@ -169,21 +169,23 @@
   }
 }
 
-/* Card edge: a lighter shade of the card itself, brightest along the top rim and
-   fading out down the sides, like light catching the top of the panel. The fill is
-   painted on the padding box and the gradient on the border box, so the 1px
-   transparent border shows only the gradient. Hover/focus border-color utilities
+/* Card surface: a fill lifted slightly above the card colour, an even soft-light
+   ring all the way round (a touch brighter on top), and a soft drop shadow. The
+   fill is painted on the padding box and the ring on the border box, so the 1px
+   transparent border shows only the ring. Hover/focus border-color utilities
    still work, painting over it. */
 @utility surface-card {
+  --surface-fill: color-mix(in oklab, var(--card), white 4%);
   border: 1px solid transparent;
   background:
-    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(var(--surface-fill), var(--surface-fill)) padding-box,
     linear-gradient(
         180deg,
-        color-mix(in oklab, var(--card), white 26%) 0%,
-        color-mix(in oklab, var(--card), white 12%) 10%,
-        color-mix(in oklab, var(--card), white 5%) 35%,
-        color-mix(in oklab, var(--card), white 3%) 100%
+        color-mix(in oklab, var(--card), white 16%) 0%,
+        color-mix(in oklab, var(--card), white 10%) 100%
       )
       border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.03),
+    0 12px 32px -12px rgb(0 0 0 / 0.6);
 }
