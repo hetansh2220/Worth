@@ -88,6 +88,7 @@ export default function Home() {
         throw new Error(result.message || "Something went wrong");
       }
 
+      setEmail("");
       toast.add({
         title: "You're on the list",
         description: "We'll let you know when Worth is ready.",
@@ -118,7 +119,7 @@ export default function Home() {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Worth on X"
-          className="flex h-10 w-10 items-center justify-center rounded-[13px] border border-[#2A2D34] text-[#F5F7FA] transition-colors hover:border-primary hover:text-primary sm:h-11 sm:w-11 sm:rounded-[14px]"
+          className="flex h-10 w-10 items-center justify-center rounded-[13px] border border-[#2A2D34] text-[#F5F7FA] transition-colors  sm:h-11 sm:w-11 sm:rounded-[14px]"
         >
           <svg
             viewBox="0 0 24 24"

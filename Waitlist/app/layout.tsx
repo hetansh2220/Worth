@@ -8,8 +8,25 @@ import { Toaster } from "@/components/ui/toast";
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "Worth Waitlist",
-  description: "Join the early waitlist for Worth.",
+  title: "Worth",
+  description: "What's your time worth?",
+  openGraph: {
+    title: "Worth",
+    description: "What's your time worth?",
+    type: "website",
+    images: ["/brand/og-image.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Worth",
+    description: "What's your time worth?",
+    images: ["/brand/og-image.png"],
+  },
+  icons: {
+    icon: "/brand/logo.png",
+    shortcut: "/brand/logo.png",
+    apple: "/brand/logo.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
