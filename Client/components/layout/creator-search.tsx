@@ -124,7 +124,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                 role="dialog"
                 aria-modal="true"
                 aria-label="Search creators"
-                className="flex max-h-[75vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl surface-card shadow-2xl animate-in zoom-in-95 duration-150"
+                className="flex max-h-[75vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-[#0D0D0F] shadow-2xl animate-in zoom-in-95 duration-150"
             >
                 <div className="flex items-center gap-3 border-b border-border px-4">
                     <Search className="size-4 shrink-0 text-[#8B9099]" />

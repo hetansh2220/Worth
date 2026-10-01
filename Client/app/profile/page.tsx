@@ -201,7 +201,7 @@ export default function ProfilePage() {
                 </section>
 
                 {/* EDIT PROFILE */}
-                <section className="mt-8 rounded-3xl surface-card p-5 sm:p-7">
+                <section className="mt-8 rounded-3xl surface-box p-5 sm:p-7">
                     <h2 className="text-base font-semibold text-[#F5F7FA]">
                         Edit Profile Information
                     </h2>

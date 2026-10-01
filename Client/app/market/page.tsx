@@ -308,7 +308,7 @@ function PriceStep({
                 })}
             </ol>
 
-            <section className="mt-6 rounded-2xl surface-card p-4 sm:p-5">
+            <section className="mt-6 rounded-2xl surface-box p-4 sm:p-5">
                 <ProductIcon product={product} />
                 <h2 className="mt-3 text-sm font-semibold text-[#F5F7FA]">{product.title}</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#8B9099]">{product.description}</p>
@@ -385,7 +385,7 @@ function ReviewStep({
                                 type="button"
                                 onClick={() => onEdit(product.id)}
                                 aria-label={`Edit ${product.title}`}
-                                className="flex w-full items-center gap-3 rounded-2xl surface-card p-3 text-left transition-colors hover:border-[#383B42] sm:p-4"
+                                className="flex w-full items-center gap-3 rounded-2xl border border-border bg-[#0D0D0F] p-3 text-left transition-colors hover:border-[#383B42] sm:p-4"
                             >
                                 <ProductIcon product={product} />
                                 <div className="min-w-0 flex-1">

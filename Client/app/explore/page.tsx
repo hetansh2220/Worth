@@ -63,7 +63,7 @@ export default function ExplorePage() {
                         <div className="group relative mx-auto w-full max-w-xl">
                             {/* Soft brand glow that lights up while the field is focused. */}
                             <div className="pointer-events-none absolute -inset-px rounded-2xl bg-gradient-to-r from-primary/0 via-primary/40 to-primary/0 opacity-0 blur-sm transition-opacity duration-300 group-focus-within:opacity-100" />
-                            <div className="relative flex h-12 items-center gap-3 rounded-2xl surface-card px-4 shadow-[0_8px_30px_rgba(0,0,0,0.35)] transition-colors group-focus-within:border-primary/50 group-hover:border-primary/30">
+                            <div className="relative flex h-12 items-center gap-3 rounded-2xl border border-border bg-[#0D0D0F] px-4 shadow-[0_8px_30px_rgba(0,0,0,0.35)] transition-colors group-focus-within:border-primary/50 group-hover:border-primary/30">
                                 <Search className="size-[18px] shrink-0 text-[#8B9099] transition-colors group-focus-within:text-primary" />
                                 <input
                                     ref={searchInputRef}

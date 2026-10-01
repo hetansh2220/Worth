@@ -56,8 +56,9 @@ export default function HomePage() {
 
     return (
         <main>
-            {/* Below xl everything stacks with Create market first; on xl it tops the right column. */}
-            <div className="mx-auto grid max-w-[1600px] gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[auto_1fr]">
+            {/* Below xl everything stacks with Create market first; on xl it tops the right column.
+                On xl the grid fills the viewport and the portfolio chart absorbs the spare height. */}
+            <div className="mx-auto grid max-w-[1600px] gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 xl:min-h-[calc(100dvh-var(--shell-header-height))] xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[auto_1fr]">
                 <Link
                     href="/market"
                     className={buttonVariants({
@@ -69,8 +70,8 @@ export default function HomePage() {
                 </Link>
 
                 {/* LEFT: portfolio chart + trending creators */}
-                <div className="min-w-0 space-y-8 xl:col-start-1 xl:row-span-2 xl:row-start-1">
-                    <section>
+                <div className="flex min-w-0 flex-col gap-8 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+                    <section className="flex flex-col xl:min-h-0 xl:flex-1">
                         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">My portfolio</h2>
@@ -102,6 +103,8 @@ export default function HomePage() {
                             compact={true}
                             showVolume={false}
                             timeframe={timeframe}
+                            fillHeight
+                            className="h-[170px] sm:h-[220px] xl:h-auto xl:min-h-[220px] xl:flex-1"
                         />
                     </section>
 
@@ -127,7 +130,7 @@ export default function HomePage() {
                 {/* RIGHT: holdings, watchlist (on xl they stretch to match the left column) */}
                 <aside className="xl:col-start-2 xl:row-start-2">
                     <div className="grid gap-4 sm:grid-cols-2 xl:h-full xl:grid-cols-1 xl:grid-rows-2 xl:gap-5">
-                        <section className="flex flex-col rounded-2xl surface-card p-4 sm:p-5">
+                        <section className="flex flex-col rounded-2xl surface-rim p-4 sm:p-5">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">My holdings</h2>
                                 <Wallet className="size-4 text-[#8B9099]" />
@@ -145,7 +148,7 @@ export default function HomePage() {
                             </div>
                         </section>
 
-                        <section className="flex flex-col rounded-2xl surface-card p-4 sm:p-5">
+                        <section className="flex flex-col rounded-2xl surface-rim p-4 sm:p-5">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">Watchlist</h2>
                                 <BarChart3 className="size-4 text-[#8B9099]" />

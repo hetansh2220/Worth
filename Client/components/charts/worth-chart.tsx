@@ -11,6 +11,9 @@ interface WorthChartProps {
     timeframe?: ChartTimeframe;
     onTimeframeChange?: (tf: ChartTimeframe) => void;
     showTimeframeSelector?: boolean;
+    // Stretch the plot to the container's height (the container must get its
+    // height from the layout, e.g. via className). Text keeps its normal scale.
+    fillHeight?: boolean;
     className?: string;
 }
 
@@ -53,18 +56,21 @@ export function WorthChart({
     timeframe = "1D",
     onTimeframeChange,
     showTimeframeSelector = false,
+    fillHeight = false,
     className = "",
 }: WorthChartProps) {
     const id = useId();
     const [hoverIndex, setHoverIndex] = useState<number | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const [containerWidth, setContainerWidth] = useState(0);
+    const [containerHeight, setContainerHeight] = useState(0);
 
     useEffect(() => {
         const el = containerRef.current;
         if (!el) return;
         const observer = new ResizeObserver(([entry]) => {
             setContainerWidth(Math.round(entry.contentRect.width));
+            setContainerHeight(Math.round(entry.contentRect.height));
         });
         observer.observe(el);
         return () => observer.disconnect();
@@ -77,9 +83,13 @@ export function WorthChart({
     const baseHeight = compact ? 160 : 220;
     const isNarrow = containerWidth > 0 && containerWidth < baseWidth;
     const width = isNarrow ? containerWidth : baseWidth;
-    const height = isNarrow
-        ? Math.max(compact ? 130 : 170, Math.round((baseHeight * width) / baseWidth))
-        : baseHeight;
+    const fitsHeight = fillHeight && containerWidth > 0 && containerHeight > 0;
+    const height = fitsHeight
+        ? // Same units-per-pixel as the width, so the drawing fills the box undistorted.
+          Math.max(100, Math.round((containerHeight * width) / containerWidth))
+        : isNarrow
+          ? Math.max(compact ? 130 : 170, Math.round((baseHeight * width) / baseWidth))
+          : baseHeight;
     const paddingLeft = 14;
     const paddingRight = 62;
     const paddingTop = 14;
@@ -179,10 +189,15 @@ export function WorthChart({
                 </div>
             )}
 
-            <div ref={containerRef} className="relative w-full min-w-0 select-none">
+            <div
+                ref={containerRef}
+                className={`relative w-full min-w-0 select-none ${fillHeight ? "min-h-0 flex-1" : ""}`}
+            >
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
-                    className="w-full h-auto overflow-visible block"
+                    className={`block w-full overflow-visible ${
+                        fillHeight ? "absolute inset-0 h-full" : "h-auto"
+                    }`}
                     onMouseLeave={() => setHoverIndex(null)}
                     onMouseMove={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();

@@ -114,7 +114,7 @@ export function CreatorCard({
 
     return (
         <div
-            className={`relative flex flex-col overflow-hidden surface-card ${styles.card} ${
+            className={`relative flex flex-col overflow-hidden border border-border bg-card ${styles.card} ${
                 className || "w-[300px] shrink-0"
             }`}
         >
