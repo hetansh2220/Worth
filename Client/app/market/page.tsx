@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Share2, X } from "lucide-react";
+import { BadgeCheck, ChevronLeft, Eye, Pencil, Share2, X } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 
 import { PriceSheet } from "@/components/create-market/price-sheet";
@@ -16,25 +17,37 @@ import {
 import { PageSpinner } from "@/components/layout/page-spinner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { useCurrentUser } from "@/hooks/users/use-current-user";
 
-type Step =
-    | { kind: "select" }
-    | { kind: "price"; index: number }
-    | { kind: "review" }
-    | { kind: "done" };
+// Per-product text as typed (so "12." survives while editing); numbers are derived.
+type Drafts = Record<ProductId, string>;
+type Enabled = Record<ProductId, boolean>;
 
-type Values = Partial<Record<ProductId, number>>;
+const MAX_INTEGER_DIGITS = 5;
+
+const EMPTY_DRAFTS: Drafts = { dm: "", group: "", meet: "" };
+const NONE_ENABLED: Enabled = { dm: false, group: false, meet: false };
+
+// Keep only what the product accepts: whole minutes, or a USD amount with up to 2 decimals.
+function sanitize(product: ProductDefinition, raw: string) {
+    if (product.kind === "minutes") return raw.replace(/\D/g, "").slice(0, MAX_INTEGER_DIGITS);
+    const cleaned = raw.replace(/[^0-9.]/g, "");
+    const [whole = "", ...rest] = cleaned.split(".");
+    const wholePart = whole.slice(0, MAX_INTEGER_DIGITS);
+    return rest.length > 0 ? `${wholePart}.${rest.join("").slice(0, 2)}` : wholePart;
+}
 
 export default function CreateMarketPage() {
     const router = useRouter();
     const { ready, authenticated } = usePrivy();
     const currentUserQuery = useCurrentUser();
 
-    const [step, setStep] = useState<Step>({ kind: "select" });
-    const [selected, setSelected] = useState<ProductId[]>([]);
-    const [values, setValues] = useState<Values>({});
-    const [editing, setEditing] = useState<ProductId | null>(null);
+    const [enabled, setEnabled] = useState<Enabled>(NONE_ENABLED);
+    const [drafts, setDrafts] = useState<Drafts>(EMPTY_DRAFTS);
+    const [keypadFor, setKeypadFor] = useState<ProductId | null>(null);
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const [published, setPublished] = useState(false);
 
     useEffect(() => {
         if (ready && !authenticated) {
@@ -42,386 +55,401 @@ export default function CreateMarketPage() {
         }
     }, [authenticated, ready, router]);
 
-    // Always keep the chosen products in the canonical DM → Group → Meet order.
-    const chosen = PRODUCTS.filter((p) => selected.includes(p.id));
-
-    const toggle = (id: ProductId) =>
-        setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-
-    const goBack = () => {
-        if (step.kind === "select") router.push("/home");
-        else if (step.kind === "price")
-            setStep(step.index === 0 ? { kind: "select" } : { kind: "price", index: step.index - 1 });
-        else if (step.kind === "review") setStep({ kind: "price", index: chosen.length - 1 });
-    };
-
     if (!ready || !authenticated) {
         return <PageSpinner label={ready ? "Redirecting" : "Loading"} />;
     }
 
-    const editingProduct = editing ? PRODUCTS.find((p) => p.id === editing) : undefined;
+    const user = currentUserQuery.data?.user;
+    const valueOf = (id: ProductId) => Number(drafts[id]) || 0;
+    const active = PRODUCTS.filter((p) => enabled[p.id]);
+    const missing = active.filter((p) => valueOf(p.id) <= 0);
+    const canPublish = active.length > 0 && missing.length === 0;
+
+    const publishHint =
+        active.length === 0
+            ? "Turn on at least one product"
+            : missing.length > 0
+              ? `Set a ${missing[0].kind === "price" ? "price" : "minimum"} for ${missing[0].title}`
+              : `${active.length} ${active.length === 1 ? "product" : "products"} ready`;
+
+    const setDraft = (product: ProductDefinition, raw: string) =>
+        setDrafts((prev) => ({ ...prev, [product.id]: sanitize(product, raw) }));
+
+    const keypadProduct = keypadFor ? PRODUCTS.find((p) => p.id === keypadFor) : undefined;
+
+    const preview = (
+        <MarketPreview
+            username={user?.username}
+            avatar={user?.avatar}
+            enabled={enabled}
+            valueOf={valueOf}
+        />
+    );
 
     return (
-        <main>
-            {/* Fill the space between the app header and the phone tab bar so the
-                action buttons sit at the bottom of the screen. */}
-            <div className="mx-auto flex min-h-[calc(100dvh-var(--shell-header-height)-var(--shell-footer-height,0px))] max-w-xl flex-col px-4 sm:px-6">
-                {step.kind !== "done" ? (
-                    <div className="flex items-center gap-2 pt-4 sm:pt-6">
-                        <button
-                            type="button"
-                            onClick={goBack}
-                            aria-label="Back"
-                            className="-ml-2 flex size-9 items-center justify-center rounded-full text-[#8B9099] transition-colors hover:bg-[#151518] hover:text-[#F5F7FA]"
-                        >
-                            <ChevronLeft className="size-5" />
-                        </button>
-                        <p className="text-xs text-[#8B9099]">
-                            {step.kind === "select"
-                                ? "Step 1 of 3"
-                                : step.kind === "price"
-                                  ? "Step 2 of 3"
-                                  : "Step 3 of 3"}
+        <main className="flex min-h-[calc(100dvh-var(--shell-header-height)-var(--shell-footer-height,0px))] flex-col">
+            <div className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+                {/* Header */}
+                <div className="flex items-start gap-3">
+                    <Link
+                        href="/home"
+                        aria-label="Back to home"
+                        className="-ml-1 mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-[#8B9099] transition-colors hover:bg-[#151518] hover:text-[#F5F7FA]"
+                    >
+                        <ChevronLeft className="size-5" />
+                    </Link>
+                    <div className="min-w-0">
+                        <h1 className="text-xl font-semibold tracking-tight text-[#F5F7FA] sm:text-2xl">
+                            Set up your market
+                        </h1>
+                        <p className="mt-1 text-sm text-[#8B9099]">
+                            Choose how fans can spend time with you and set your rates. You can change
+                            these anytime.
                         </p>
                     </div>
-                ) : null}
+                </div>
 
-                {step.kind === "select" ? (
-                    <SelectStep
-                        selected={selected}
-                        onToggle={toggle}
-                        onConfirm={() => setStep({ kind: "price", index: 0 })}
-                    />
-                ) : null}
+                <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
+                    {/* LEFT: product builder */}
+                    <section aria-label="Products" className="min-w-0 space-y-3">
+                        {PRODUCTS.map((product) => (
+                            <ProductCard
+                                key={product.id}
+                                product={product}
+                                isOn={enabled[product.id]}
+                                draft={drafts[product.id]}
+                                onToggle={(on) => setEnabled((prev) => ({ ...prev, [product.id]: on }))}
+                                onDraftChange={(raw) => setDraft(product, raw)}
+                                onPreset={(preset) => setDraft(product, String(preset))}
+                                onOpenKeypad={() => setKeypadFor(product.id)}
+                            />
+                        ))}
+                    </section>
 
-                {step.kind === "price" && chosen[step.index] ? (
-                    <PriceStep
-                        products={chosen}
-                        index={step.index}
-                        values={values}
-                        onSet={(id) => setEditing(id)}
-                        onPrevious={goBack}
-                        onNext={() =>
-                            setStep(
-                                step.index < chosen.length - 1
-                                    ? { kind: "price", index: step.index + 1 }
-                                    : { kind: "review" },
-                            )
-                        }
-                    />
-                ) : null}
-
-                {step.kind === "review" ? (
-                    <ReviewStep
-                        products={chosen}
-                        values={values}
-                        onEdit={(id) => setEditing(id)}
-                        onAddMore={() => setStep({ kind: "select" })}
-                        onConfirm={() => setStep({ kind: "done" })}
-                    />
-                ) : null}
-
-                {step.kind === "done" ? (
-                    <DoneStep
-                        username={currentUserQuery.data?.user?.username}
-                        avatar={currentUserQuery.data?.user?.avatar}
-                    />
-                ) : null}
+                    {/* RIGHT: live preview + publish (desktop) */}
+                    <aside className="hidden min-w-0 lg:block">
+                        <div className="sticky top-[calc(var(--shell-header-height)+2rem)] space-y-3">
+                            <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-[#8B9099]">
+                                Live preview
+                            </p>
+                            {preview}
+                            <Button
+                                type="button"
+                                disabled={!canPublish}
+                                onClick={() => setPublished(true)}
+                                className="h-11 w-full text-sm font-semibold"
+                            >
+                                Publish market
+                            </Button>
+                            <p className="text-center text-[11px] text-[#8B9099]">{publishHint}</p>
+                        </div>
+                    </aside>
+                </div>
             </div>
 
-            {editingProduct ? (
+            {/* Phones/tablets: summary + publish pinned above the tab bar */}
+            <div className="sticky bottom-(--shell-footer-height) z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-xl sm:px-6 lg:hidden">
+                <div className="mx-auto flex max-w-[1400px] items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-[#F5F7FA]">{publishHint}</p>
+                        <button
+                            type="button"
+                            onClick={() => setPreviewOpen(true)}
+                            className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-primary"
+                        >
+                            <Eye className="size-3.5" />
+                            Preview
+                        </button>
+                    </div>
+                    <Button
+                        type="button"
+                        disabled={!canPublish}
+                        onClick={() => setPublished(true)}
+                        className="h-11 shrink-0 px-5 text-sm font-semibold"
+                    >
+                        Publish
+                    </Button>
+                </div>
+            </div>
+
+            {keypadProduct ? (
                 <PriceSheet
-                    product={editingProduct}
-                    initialValue={values[editingProduct.id]}
-                    onClose={() => setEditing(null)}
+                    product={keypadProduct}
+                    initialValue={valueOf(keypadProduct.id) || undefined}
+                    onClose={() => setKeypadFor(null)}
                     onConfirm={(value) => {
-                        setValues((prev) => ({ ...prev, [editingProduct.id]: value }));
-                        setEditing(null);
+                        setDraft(keypadProduct, String(value));
+                        setKeypadFor(null);
                     }}
                 />
+            ) : null}
+
+            {previewOpen ? (
+                <Overlay onClose={() => setPreviewOpen(false)} label="Market preview">
+                    <div className="flex items-center justify-between">
+                        <p className="text-sm font-semibold text-[#F5F7FA]">Preview</p>
+                        <CloseButton onClick={() => setPreviewOpen(false)} />
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#8B9099]">This is how fans will see your market.</p>
+                    <div className="mt-4">{preview}</div>
+                </Overlay>
+            ) : null}
+
+            {published ? (
+                <Overlay onClose={() => router.push("/home")} label="Market published">
+                    <PublishedContent username={user?.username} avatar={user?.avatar} />
+                </Overlay>
             ) : null}
         </main>
     );
 }
 
-/* ---------- Shared bits ---------- */
+/* ---------- Product card ---------- */
 
-function StepTitle({ children }: { children: React.ReactNode }) {
-    return (
-        <h1 className="mt-3 text-xl font-semibold tracking-tight text-[#F5F7FA] sm:text-2xl">
-            {children}
-        </h1>
-    );
-}
-
-// Action bar pinned to the bottom of the screen (above the phone tab bar).
-function StepActions({ children }: { children: React.ReactNode }) {
-    return (
-        <div className="sticky bottom-(--shell-footer-height) -mx-4 mt-auto border-t border-border bg-background/95 px-4 py-4 backdrop-blur-xl sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-8 sm:backdrop-blur-none">
-            {children}
-        </div>
-    );
-}
-
-function ProductIcon({ product, active = true }: { product: ProductDefinition; active?: boolean }) {
+function ProductCard({
+    product,
+    isOn,
+    draft,
+    onToggle,
+    onDraftChange,
+    onPreset,
+    onOpenKeypad,
+}: {
+    product: ProductDefinition;
+    isOn: boolean;
+    draft: string;
+    onToggle: (on: boolean) => void;
+    onDraftChange: (raw: string) => void;
+    onPreset: (preset: number) => void;
+    onOpenKeypad: () => void;
+}) {
     const Icon = product.icon;
+    const value = Number(draft) || 0;
+    const isPrice = product.kind === "price";
+    const inputId = `rate-${product.id}`;
+
     return (
         <div
-            className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
-                active ? "bg-primary/10 text-primary" : "bg-[#151518] text-[#8B9099]"
+            className={`rounded-2xl border transition-colors ${
+                isOn ? "border-primary/40 bg-[#0D0D0F]" : "border-border bg-[#0D0D0F] hover:border-[#383B42]"
             }`}
         >
-            <Icon className="size-[18px]" />
+            <div className="flex items-start gap-3 p-4 sm:p-5">
+                <div
+                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                        isOn ? "bg-primary/10 text-primary" : "bg-[#151518] text-[#8B9099]"
+                    }`}
+                >
+                    <Icon className="size-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[#F5F7FA]">{product.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#8B9099]">{product.description}</p>
+                </div>
+                <Switch checked={isOn} onCheckedChange={onToggle} label={`Offer ${product.title}`} />
+            </div>
+
+            {isOn ? (
+                <div className="border-t border-border px-4 pb-4 pt-4 animate-in fade-in slide-in-from-top-1 duration-150 sm:px-5 sm:pb-5">
+                    <label htmlFor={inputId} className="text-xs font-medium text-[#8B9099]">
+                        {product.sheetTitle}
+                    </label>
+
+                    <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        {/* Phones: tap opens the keypad sheet. sm+: type directly. */}
+                        <button
+                            type="button"
+                            onClick={onOpenKeypad}
+                            className={`flex h-12 w-full items-center justify-between rounded-xl border bg-[#151518] px-3.5 text-left transition-colors sm:hidden ${
+                                value > 0 ? "border-border" : "border-primary/40"
+                            }`}
+                        >
+                            <RateText product={product} value={value} placeholder={product.setLabel} />
+                            <Pencil className="size-3.5 shrink-0 text-[#8B9099]" />
+                        </button>
+
+                        <div className="relative hidden sm:block sm:w-56">
+                            {isPrice ? (
+                                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[#8B9099]">
+                                    $
+                                </span>
+                            ) : null}
+                            <input
+                                id={inputId}
+                                type="text"
+                                inputMode={isPrice ? "decimal" : "numeric"}
+                                placeholder={isPrice ? "0.00" : "0"}
+                                value={draft}
+                                onChange={(e) => onDraftChange(e.target.value)}
+                                className={`h-11 w-full rounded-xl border border-border bg-[#151518] pr-24 text-sm font-semibold tabular-nums text-[#F5F7FA] outline-none transition-colors placeholder:text-[#555A63] focus:border-primary/50 focus:ring-1 focus:ring-primary/30 ${
+                                    isPrice ? "pl-7" : "pl-3.5"
+                                }`}
+                            />
+                            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#8B9099]">
+                                {isPrice ? `/ ${product.unit}` : "min required"}
+                            </span>
+                        </div>
+
+                        <div className="flex gap-1.5">
+                            {product.presets.map((preset) => {
+                                const isSelected = value === preset;
+                                return (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => onPreset(preset)}
+                                        className={`rounded-lg px-3 py-1.5 text-[11px] font-medium tabular-nums transition-colors active:scale-95 ${
+                                            isSelected
+                                                ? "bg-primary/15 text-primary"
+                                                : "bg-[#1C1D21] text-[#8B9099] hover:bg-[#24262B] hover:text-[#F5F7FA]"
+                                        }`}
+                                    >
+                                        {isPrice ? `$${preset}` : `${preset} min`}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    <p className="mt-2 text-[11px] text-[#8B9099]">{product.sheetDescription}</p>
+                </div>
+            ) : null}
         </div>
     );
 }
 
-function ValueLabel({ product, value }: { product: ProductDefinition; value: number }) {
+function RateText({
+    product,
+    value,
+    placeholder,
+}: {
+    product: ProductDefinition;
+    value: number;
+    placeholder?: string;
+}) {
+    if (value <= 0) {
+        return <span className="text-sm font-medium text-primary">{placeholder ?? "Not set"}</span>;
+    }
     const { amount, suffix } = formatProductValue(product, value);
     return (
-        <p className="truncate text-xs text-[#8B9099]">
-            <span className="text-sm font-semibold text-primary">{amount}</span> {suffix}
-        </p>
+        <span className="truncate text-xs text-[#8B9099]">
+            <span className="text-sm font-semibold tabular-nums text-[#F5F7FA]">{amount}</span> {suffix}
+        </span>
     );
 }
 
-/* ---------- Step 1: choose products ---------- */
+/* ---------- Live preview (mirrors the creator page's buy panel) ---------- */
 
-function SelectStep({
-    selected,
-    onToggle,
-    onConfirm,
+function MarketPreview({
+    username,
+    avatar,
+    enabled,
+    valueOf,
 }: {
-    selected: ProductId[];
-    onToggle: (id: ProductId) => void;
-    onConfirm: () => void;
+    username?: string;
+    avatar?: string;
+    enabled: Enabled;
+    valueOf: (id: ProductId) => number;
 }) {
     return (
-        <>
-            <StepTitle>Select which products you want to activate</StepTitle>
-            <p className="mt-1 text-sm text-[#8B9099]">
-                Choose how fans can spend time with you. You can change these later.
-            </p>
-
-            <div className="mt-6 space-y-2.5" role="group" aria-label="Products">
-                {PRODUCTS.map((product) => {
-                    const isOn = selected.includes(product.id);
-                    return (
-                        <button
-                            key={product.id}
-                            type="button"
-                            role="checkbox"
-                            aria-checked={isOn}
-                            onClick={() => onToggle(product.id)}
-                            className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors sm:p-4 ${
-                                isOn
-                                    ? "border-primary/50 bg-primary/5"
-                                    : "border-border bg-[#0D0D0F] hover:border-[#383B42]"
-                            }`}
-                        >
-                            <ProductIcon product={product} active={isOn} />
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium text-[#F5F7FA]">{product.title}</p>
-                                <p className="mt-0.5 line-clamp-2 text-xs text-[#8B9099]">
-                                    {product.description}
-                                </p>
-                            </div>
-                            <span
-                                className={`flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                                    isOn ? "border-primary bg-primary text-primary-foreground" : "border-[#383B42]"
-                                }`}
-                            >
-                                {isOn ? <Check className="size-3" strokeWidth={3} /> : null}
-                            </span>
-                        </button>
-                    );
-                })}
+        <div className="rounded-3xl surface-box p-5">
+            <div className="flex items-center gap-3">
+                <Avatar className="size-12 rounded-2xl border border-border">
+                    <AvatarImage src={avatar || undefined} alt="" className="object-cover" />
+                    <AvatarFallback className="rounded-2xl bg-primary/10 text-base font-bold text-primary">
+                        {(username ?? "W").charAt(0).toUpperCase()}
+                    </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-[#F5F7FA]">{username ?? "Your name"}</p>
+                        <BadgeCheck className="size-4 shrink-0 text-primary" />
+                    </div>
+                    <p className="truncate text-xs text-[#8B9099]">@{username ?? "username"}</p>
+                </div>
             </div>
 
-            <StepActions>
-                <Button
-                    type="button"
-                    onClick={onConfirm}
-                    disabled={selected.length === 0}
-                    className="h-11 w-full text-sm font-semibold"
-                >
-                    Confirm
-                </Button>
-            </StepActions>
-        </>
-    );
-}
-
-/* ---------- Step 2: price each product ---------- */
-
-function PriceStep({
-    products,
-    index,
-    values,
-    onSet,
-    onPrevious,
-    onNext,
-}: {
-    products: ProductDefinition[];
-    index: number;
-    values: Values;
-    onSet: (id: ProductId) => void;
-    onPrevious: () => void;
-    onNext: () => void;
-}) {
-    const product = products[index];
-    const value = values[product.id];
-
-    return (
-        <>
-            <StepTitle>Choose the price</StepTitle>
-
-            {/* Progress: one node per chosen product */}
-            <ol className="mt-5 flex items-center" aria-label="Pricing progress">
-                {products.map((p, i) => {
-                    const Icon = p.icon;
-                    const isDone = values[p.id] !== undefined && i !== index;
-                    const isCurrent = i === index;
+            <p className="mt-5 text-[11px] font-medium uppercase tracking-wider text-[#8B9099]">Rate card</p>
+            <ul className="mt-2 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-[#151518]">
+                {PRODUCTS.map((product) => {
+                    const Icon = product.icon;
+                    const isOn = enabled[product.id];
+                    const value = valueOf(product.id);
                     return (
-                        <Fragment key={p.id}>
-                            {i > 0 ? (
-                                <li
-                                    aria-hidden="true"
-                                    className={`h-px flex-1 ${i <= index ? "bg-primary/50" : "bg-border"}`}
-                                />
-                            ) : null}
-                            <li
-                                aria-current={isCurrent ? "step" : undefined}
-                                aria-label={p.title}
-                                className={`flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                                    isCurrent
-                                        ? "border-primary bg-primary/15 text-primary"
-                                        : isDone
-                                          ? "border-primary/40 bg-primary/10 text-primary"
-                                          : "border-border bg-[#0D0D0F] text-[#8B9099]"
-                                }`}
-                            >
-                                <Icon className="size-4" />
-                            </li>
-                        </Fragment>
-                    );
-                })}
-            </ol>
-
-            <section className="mt-6 rounded-2xl surface-box p-4 sm:p-5">
-                <ProductIcon product={product} />
-                <h2 className="mt-3 text-sm font-semibold text-[#F5F7FA]">{product.title}</h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#8B9099]">{product.description}</p>
-
-                {value !== undefined ? (
-                    <button
-                        type="button"
-                        onClick={() => onSet(product.id)}
-                        className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-3 text-left transition-colors hover:border-primary/50"
-                    >
-                        <ValueLabel product={product} value={value} />
-                        <Pencil className="size-3.5 shrink-0 text-primary" aria-label="Edit" />
-                    </button>
-                ) : (
-                    <Button
-                        type="button"
-                        onClick={() => onSet(product.id)}
-                        className="mt-4 h-10 w-full text-sm font-semibold"
-                    >
-                        {product.setLabel}
-                    </Button>
-                )}
-            </section>
-
-            <StepActions>
-                <div className="grid grid-cols-2 gap-3">
-                    <Button type="button" variant="outline" onClick={onPrevious} className="h-11 text-sm">
-                        <ChevronLeft className="mr-1 size-4" />
-                        Previous
-                    </Button>
-                    <Button
-                        type="button"
-                        onClick={onNext}
-                        disabled={value === undefined}
-                        className="h-11 text-sm font-semibold"
-                    >
-                        Next
-                        <ChevronRight className="ml-1 size-4" />
-                    </Button>
-                </div>
-            </StepActions>
-        </>
-    );
-}
-
-/* ---------- Step 3: review ---------- */
-
-function ReviewStep({
-    products,
-    values,
-    onEdit,
-    onAddMore,
-    onConfirm,
-}: {
-    products: ProductDefinition[];
-    values: Values;
-    onEdit: (id: ProductId) => void;
-    onAddMore: () => void;
-    onConfirm: () => void;
-}) {
-    const canAddMore = products.length < PRODUCTS.length;
-
-    return (
-        <>
-            <StepTitle>Confirm your product rates</StepTitle>
-            <p className="mt-1 text-sm text-[#8B9099]">Tap a product to change its rate.</p>
-
-            <ul className="mt-6 space-y-2.5">
-                {products.map((product) => {
-                    const value = values[product.id];
-                    return (
-                        <li key={product.id}>
-                            <button
-                                type="button"
-                                onClick={() => onEdit(product.id)}
-                                aria-label={`Edit ${product.title}`}
-                                className="flex w-full items-center gap-3 rounded-2xl border border-border bg-[#0D0D0F] p-3 text-left transition-colors hover:border-[#383B42] sm:p-4"
-                            >
-                                <ProductIcon product={product} />
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-medium text-[#F5F7FA]">{product.title}</p>
-                                    {value !== undefined ? <ValueLabel product={product} value={value} /> : null}
-                                </div>
-                                <Pencil className="size-4 shrink-0 text-[#8B9099]" />
-                            </button>
+                        <li
+                            key={product.id}
+                            className={`flex items-center gap-3 px-3.5 py-3 transition-opacity ${isOn ? "" : "opacity-45"}`}
+                        >
+                            <Icon className={`size-4 shrink-0 ${isOn ? "text-primary" : "text-[#8B9099]"}`} />
+                            <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#F5F7FA]">
+                                {product.title}
+                            </span>
+                            {!isOn ? (
+                                <span className="text-[11px] text-[#8B9099]">Off</span>
+                            ) : value > 0 ? (
+                                <RateText product={product} value={value} />
+                            ) : (
+                                <span className="text-[11px] text-[#8B9099]">Not set</span>
+                            )}
                         </li>
                     );
                 })}
             </ul>
-
-            {canAddMore ? (
-                <button
-                    type="button"
-                    onClick={onAddMore}
-                    className="mx-auto mt-5 flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
-                >
-                    <Plus className="size-4" />
-                    Add more products
-                </button>
-            ) : null}
-
-            <StepActions>
-                <Button type="button" onClick={onConfirm} className="h-11 w-full text-sm font-semibold">
-                    Confirm
-                </Button>
-            </StepActions>
-        </>
+        </div>
     );
 }
 
-/* ---------- Done ---------- */
+/* ---------- Overlays ---------- */
 
-function DoneStep({ username, avatar }: { username?: string; avatar?: string }) {
+// Bottom sheet on phones, centered dialog from sm up (same pattern as PriceSheet).
+function Overlay({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onClose();
+        };
+        document.addEventListener("keydown", onKeyDown);
+        const previous = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            document.body.style.overflow = previous;
+        };
+    }, [onClose]);
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm animate-in fade-in duration-150 sm:items-center sm:p-4"
+            onPointerDown={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
+                className="w-full rounded-t-3xl border border-border bg-[#0D0D0F] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-2xl animate-in slide-in-from-bottom-8 duration-200 sm:max-w-sm sm:rounded-3xl sm:pb-5 sm:zoom-in-95 sm:slide-in-from-bottom-0"
+            >
+                {children}
+            </div>
+        </div>,
+        document.body,
+    );
+}
+
+function CloseButton({ onClick }: { onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-label="Close"
+            className="flex size-8 items-center justify-center rounded-full text-[#8B9099] transition-colors hover:bg-[#151518] hover:text-[#F5F7FA]"
+        >
+            <X className="size-4" />
+        </button>
+    );
+}
+
+function PublishedContent({ username, avatar }: { username?: string; avatar?: string }) {
+    const router = useRouter();
     const [shareNote, setShareNote] = useState("");
     const profilePath = username ? `/creator/${username}` : "/profile";
 
@@ -440,23 +468,17 @@ function DoneStep({ username, avatar }: { username?: string; avatar?: string }) 
     };
 
     return (
-        <div className="flex flex-1 flex-col">
-            <div className="flex justify-end pt-4 sm:pt-6">
-                <Link
-                    href="/home"
-                    aria-label="Close"
-                    className="flex size-9 items-center justify-center rounded-full text-[#8B9099] transition-colors hover:bg-[#151518] hover:text-[#F5F7FA]"
-                >
-                    <X className="size-5" />
-                </Link>
+        <>
+            <div className="flex justify-end">
+                <CloseButton onClick={() => router.push("/home")} />
             </div>
 
-            <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+            <div className="flex flex-col items-center pb-6 pt-2 text-center">
                 <div className="relative">
                     <div className="absolute inset-0 -z-10 rounded-full bg-primary/25 blur-3xl" />
-                    <Avatar className="size-24 rounded-3xl border-4 border-primary/30 sm:size-28">
-                        <AvatarImage src={avatar} alt="" className="object-cover" />
-                        <AvatarFallback className="rounded-3xl bg-primary/10 text-3xl font-bold text-primary">
+                    <Avatar className="size-20 rounded-3xl border-4 border-primary/30">
+                        <AvatarImage src={avatar || undefined} alt="" className="object-cover" />
+                        <AvatarFallback className="rounded-3xl bg-primary/10 text-2xl font-bold text-primary">
                             {(username ?? "W").charAt(0).toUpperCase()}
                         </AvatarFallback>
                     </Avatar>
@@ -466,25 +488,21 @@ function DoneStep({ username, avatar }: { username?: string; avatar?: string }) 
                         @{username}
                     </span>
                 ) : null}
-                <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[#F5F7FA] sm:text-3xl">
-                    You are all set!
-                </h1>
-                <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#8B9099]">
+                <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#F5F7FA]">You are all set!</h2>
+                <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-[#8B9099]">
                     Friends and fans can now buy, trade, and book your time.
                 </p>
             </div>
 
-            <StepActions>
-                <div className="space-y-2.5">
-                    <Link href={profilePath} className={buttonVariants({ className: "h-11 w-full text-sm font-semibold" })}>
-                        View your profile on market
-                    </Link>
-                    <Button type="button" variant="outline" onClick={share} className="h-11 w-full text-sm">
-                        <Share2 className="mr-1.5 size-4" />
-                        {shareNote || "Share your profile"}
-                    </Button>
-                </div>
-            </StepActions>
-        </div>
+            <div className="space-y-2.5">
+                <Link href={profilePath} className={buttonVariants({ className: "h-11 w-full text-sm font-semibold" })}>
+                    View your profile on market
+                </Link>
+                <Button type="button" variant="outline" onClick={share} className="h-11 w-full text-sm">
+                    <Share2 className="mr-1.5 size-4" />
+                    {shareNote || "Share your profile"}
+                </Button>
+            </div>
+        </>
     );
 }
