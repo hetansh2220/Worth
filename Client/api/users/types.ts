@@ -5,6 +5,7 @@ export type PublicUser = {
   username: string;
   avatar: string;
   bio: string;
+  category: string;
   createdAt: string;
 };
 
@@ -34,6 +35,7 @@ export type CreateUserInput = {
 
 export type UpdateUserInput = {
   username?: string;
-  avatar?: string;
+  avatar?: string | File;
   bio?: string;
+  category?: string;
 };

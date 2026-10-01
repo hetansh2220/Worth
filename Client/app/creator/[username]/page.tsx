@@ -10,7 +10,6 @@ import {
     Clock,
     Lock,
     MessageSquare,
-    Share2,
     ShieldCheck,
     Star,
     TrendingDown,
@@ -23,10 +22,10 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Navbar } from "@/components/layout/navbar";
 import { getCreatorByUsername } from "@/data/creators";
 import { WorthChart } from "@/components/charts/worth-chart";
 import { getMockHistoricalData, type ChartTimeframe } from "@/data/chart-data";
+import { StatStrip } from "@/components/market/stat-strip";
 
 type TabType = "about" | "market" | "activity" | "reviews";
 
@@ -50,42 +49,9 @@ export default function CreatorProfilePage({
     const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
     const [creatorTimeframe, setCreatorTimeframe] = useState<ChartTimeframe>("1D");
 
-    if (!creator) {
-        const cleanUser = decodeURIComponent(resolvedParams.username).replace(
-            /^@/,
-            ""
-        );
-        return (
-            <main className="min-h-screen bg-[#050505] text-[#F5F7FA]">
-                <Navbar />
-                <div className="mx-auto flex min-h-[calc(100vh-72px)] max-w-[1400px] flex-col items-center justify-center px-5 text-center">
-                    <div className="flex size-16 items-center justify-center rounded-2xl border border-[#24262B] bg-[#0D0D0F] text-[#8B9099]">
-                        <UserX className="size-8" />
-                    </div>
-                    <h1 className="mt-5 text-2xl font-semibold text-[#F5F7FA]">
-                        Creator not found
-                    </h1>
-                    <p className="mt-2 max-w-sm text-sm text-[#8B9099]">
-                        We couldn&apos;t find a creator with the username @
-                        {cleanUser}.
-                    </p>
-                    <Link href="/" className="mt-6">
-                        <Button className="px-6">Back to Creators</Button>
-                    </Link>
-                </div>
-            </main>
-        );
-    }
-
-    const cleanUsername = creator.username.replace(/^@/, "");
-    const isPositive = creator.change >= 0;
-    const numericPrice =
-        parseFloat(creator.price.replace(/[^0-9.]/g, "")) || 0;
-    const activeMinutes = isCustom
-        ? parseInt(customMinutes, 10) || 0
-        : selectedMinutes;
-    const totalCost = (numericPrice * activeMinutes).toFixed(2);
-
+    const numericPrice = creator
+        ? parseFloat(creator.price.replace(/[^0-9.]/g, "")) || 0
+        : 0;
     const creatorChartData = useMemo(() => {
         if (!creator) return [];
         return getMockHistoricalData(
@@ -95,6 +61,39 @@ export default function CreatorProfilePage({
             creator.change
         );
     }, [creator, creatorTimeframe, numericPrice]);
+
+    if (!creator) {
+        const cleanUser = decodeURIComponent(resolvedParams.username).replace(
+            /^@/,
+            ""
+        );
+        return (
+            <main>
+                <div className="mx-auto flex min-h-[calc(100svh-var(--shell-header-height))] max-w-[1400px] flex-col items-center justify-center px-5 text-center">
+                    <div className="flex size-16 items-center justify-center rounded-2xl border border-border bg-[#0D0D0F] text-[#8B9099]">
+                        <UserX className="size-8" />
+                    </div>
+                    <h1 className="mt-5 text-2xl font-semibold text-[#F5F7FA]">
+                        Creator not found
+                    </h1>
+                    <p className="mt-2 max-w-sm text-sm text-[#8B9099]">
+                        We couldn&apos;t find a creator with the username @
+                        {cleanUser}.
+                    </p>
+                    <Link href="/home" className="mt-6">
+                        <Button className="px-6">Back to Creators</Button>
+                    </Link>
+                </div>
+            </main>
+        );
+    }
+
+    const cleanUsername = creator.username.replace(/^@/, "");
+    const isPositive = creator.change >= 0;
+    const activeMinutes = isCustom
+        ? parseInt(customMinutes, 10) || 0
+        : selectedMinutes;
+    const totalCost = (numericPrice * activeMinutes).toFixed(2);
 
     const handleRequireAuth = (actionCallback?: () => void) => {
         if (!ready) return;
@@ -115,6 +114,7 @@ export default function CreatorProfilePage({
         });
     };
 
+
     const handleToggleWatchlist = () => {
         handleRequireAuth(() => {
             setIsWatchlisted((prev) => !prev);
@@ -132,14 +132,13 @@ export default function CreatorProfilePage({
     };
 
     return (
-        <main className="min-h-screen bg-[#050505] text-[#F5F7FA]">
-            <Navbar />
+        <main>
 
             {noticeMessage ? (
-                <div className="sticky top-[72px] z-40 border-b border-[#24262B] bg-[#0D0D0F]/95 px-5 py-3 backdrop-blur-md">
+                <div className="sticky top-(--shell-header-height) z-40 border-b border-border bg-[#0D0D0F]/95 px-5 py-3 backdrop-blur-md">
                     <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4">
-                        <div className="flex items-center gap-2 text-sm text-[#79AFFF]">
-                            <ShieldCheck className="size-4 shrink-0 text-[#79AFFF]" />
+                        <div className="flex items-center gap-2 text-sm text-primary">
+                            <ShieldCheck className="size-4 shrink-0 text-primary" />
                             <span>{noticeMessage}</span>
                         </div>
                         <button
@@ -153,11 +152,11 @@ export default function CreatorProfilePage({
                 </div>
             ) : null}
 
-            <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-                <section className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 sm:p-8">
-                    <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                            <div className="relative size-24 shrink-0 overflow-hidden rounded-2xl border-2 border-[#24262B] sm:size-28 lg:size-32">
+            <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+                <section>
+                    <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+                            <div className="relative size-20 shrink-0 overflow-hidden rounded-2xl border-2 border-border sm:size-24 md:size-28 lg:size-32">
                                 <img
                                     src={creator.image}
                                     alt={creator.name}
@@ -170,9 +169,9 @@ export default function CreatorProfilePage({
                                     <h1 className="text-2xl font-semibold tracking-tight text-[#F5F7FA] sm:text-3xl lg:text-4xl">
                                         {creator.name}
                                     </h1>
-                                    <BadgeCheck className="size-6 text-[#79AFFF]" />
+                                    <BadgeCheck className="size-6 text-primary" />
                                     {creator.category ? (
-                                        <span className="rounded-full border border-[#24262B] bg-[#151518] px-3 py-0.5 text-xs font-medium text-[#8B9099]">
+                                        <span className="rounded-full border border-border bg-[#151518] px-3 py-0.5 text-xs font-medium text-[#8B9099]">
                                             {creator.category}
                                         </span>
                                     ) : null}
@@ -196,7 +195,7 @@ export default function CreatorProfilePage({
 
                                     {creator.responseRate ? (
                                         <div className="flex items-center gap-1 text-[#8B9099]">
-                                            <Clock className="size-3.5 text-[#79AFFF]" />
+                                            <Clock className="size-3.5 text-primary" />
                                             <span>
                                                 {creator.responseRate} response
                                                 rate
@@ -211,53 +210,29 @@ export default function CreatorProfilePage({
                             <Button
                                 variant="outline"
                                 onClick={handleToggleWatchlist}
-                                className={`border-[#24262B] bg-[#151518] text-sm text-[#F5F7FA] hover:border-[#79AFFF]/40 hover:bg-[#1a1a20] ${
+                                className={`text-sm ${
                                     isWatchlisted
-                                        ? "border-[#79AFFF]/60 text-[#79AFFF]"
+                                        ? "border-primary/60 text-primary"
                                         : ""
                                 }`}
                             >
                                 <Bookmark
                                     className={`mr-2 size-4 ${
                                         isWatchlisted
-                                            ? "fill-[#79AFFF] text-[#79AFFF]"
+                                            ? "fill-primary text-primary"
                                             : ""
                                     }`}
                                 />
                                 {isWatchlisted ? "Watchlisted" : "Watchlist"}
                             </Button>
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (navigator.share) {
-                                        navigator
-                                            .share({
-                                                title: creator.name,
-                                                url: window.location.href,
-                                            })
-                                            .catch(() => {});
-                                    } else {
-                                        navigator.clipboard.writeText(
-                                            window.location.href
-                                        );
-                                        setNoticeMessage(
-                                            "Profile link copied to clipboard!"
-                                        );
-                                    }
-                                }}
-                                className="flex size-10 items-center justify-center rounded-xl border border-[#24262B] bg-[#151518] text-[#8B9099] transition-colors hover:border-[#79AFFF]/40 hover:text-[#F5F7FA]"
-                            >
-                                <Share2 className="size-4" />
-                            </button>
                         </div>
                     </div>
                 </section>
 
-                <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
-                    <div className="min-w-0 space-y-8">
-                        <div className="border-b border-[#24262B]">
-                            <div className="flex items-center gap-8 overflow-x-auto pb-px">
+                <div className="mt-6 grid grid-cols-1 gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_420px]">
+                    <div className="min-w-0 space-y-6 sm:space-y-8">
+                        <div className="border-b border-border">
+                            <div className="flex items-center gap-6 overflow-x-auto pb-px [scrollbar-width:none] sm:gap-8 [&::-webkit-scrollbar]:hidden">
                                 {(
                                     [
                                         { id: "about", label: "About Me" },
@@ -274,13 +249,13 @@ export default function CreatorProfilePage({
                                             onClick={() => setActiveTab(tab.id)}
                                             className={`relative pb-3 text-sm font-medium transition-colors whitespace-nowrap ${
                                                 isActive
-                                                    ? "text-[#79AFFF]"
+                                                    ? "text-primary"
                                                     : "text-[#8B9099] hover:text-[#F5F7FA]"
                                             }`}
                                         >
                                             {tab.label}
                                             {isActive ? (
-                                                <div className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#79AFFF]" />
+                                                <div className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-primary" />
                                             ) : null}
                                         </button>
                                     );
@@ -289,46 +264,27 @@ export default function CreatorProfilePage({
                         </div>
 
                         {activeTab === "about" ? (
-                            <div className="space-y-8">
-                                <section className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 sm:p-7">
+                            <div className="space-y-10">
+                                <section>
                                     <h2 className="text-base font-semibold text-[#F5F7FA]">
                                         About {creator.name}
                                     </h2>
-                                    <p className="mt-3 text-sm leading-relaxed text-[#8B9099]">
+                                    <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#8B9099]">
                                         {creator.description}
                                     </p>
 
-                                    <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#24262B] pt-6 sm:grid-cols-3">
-                                        <div className="rounded-2xl border border-[#24262B] bg-[#151518] p-4">
-                                            <p className="text-xs text-[#8B9099]">
-                                                Rate / Minute
-                                            </p>
-                                            <p className="mt-1 text-base font-semibold text-[#F5F7FA]">
-                                                {creator.price}
-                                            </p>
-                                        </div>
-
-                                        <div className="rounded-2xl border border-[#24262B] bg-[#151518] p-4">
-                                            <p className="text-xs text-[#8B9099]">
-                                                Avg. Rating
-                                            </p>
-                                            <p className="mt-1 text-base font-semibold text-[#F5F7FA]">
-                                                ★ {creator.rating.toFixed(2)}
-                                            </p>
-                                        </div>
-
-                                        <div className="col-span-2 rounded-2xl border border-[#24262B] bg-[#151518] p-4 sm:col-span-1">
-                                            <p className="text-xs text-[#8B9099]">
-                                                Response Time
-                                            </p>
-                                            <p className="mt-1 text-base font-semibold text-[#F5F7FA]">
-                                                &lt; 2 hours
-                                            </p>
-                                        </div>
+                                    <div className="mt-6">
+                                        <StatStrip
+                                            stats={[
+                                                { label: "Rate / Minute", value: creator.price },
+                                                { label: "Avg. Rating", value: `★ ${creator.rating.toFixed(2)}` },
+                                                { label: "Response Time", value: "< 2 hours" },
+                                            ]}
+                                        />
                                     </div>
                                 </section>
 
-                                <section className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 sm:p-7">
+                                <section>
                                     <div>
                                         <h2 className="text-base font-semibold text-[#F5F7FA]">
                                             Get access to {creator.name}
@@ -339,10 +295,10 @@ export default function CreatorProfilePage({
                                         </p>
                                     </div>
 
-                                    <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                                        <div className="flex flex-col justify-between rounded-2xl border border-[#24262B] bg-[#151518] p-5 transition-colors hover:border-[#79AFFF]/40">
+                                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                                        <div className="flex flex-col justify-between rounded-2xl border border-border bg-[#0D0D0F] p-5 transition-colors hover:border-primary/40">
                                             <div>
-                                                <div className="flex size-11 items-center justify-center rounded-xl border border-[#24262B] bg-[#0D0D0F] text-[#79AFFF]">
+                                                <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-[#0D0D0F] text-primary">
                                                     <MessageSquare className="size-5" />
                                                 </div>
                                                 <h3 className="mt-4 text-sm font-semibold text-[#F5F7FA]">
@@ -356,17 +312,16 @@ export default function CreatorProfilePage({
                                                 </p>
                                             </div>
 
-                                            <div className="mt-5 border-t border-[#24262B] pt-4">
+                                            <div className="mt-5 border-t border-border pt-4">
                                                 <Button
-                                                    variant="outline"
                                                     onClick={() =>
                                                         handleAccessClick("dm")
                                                     }
-                                                    className="w-full border-[#24262B] bg-[#0D0D0F] text-xs font-semibold text-[#F5F7FA] hover:border-[#79AFFF]/40 hover:bg-[#1a1a20]"
+                                                    className="w-full"
                                                 >
                                                     {!ready || !authenticated ? (
                                                         <span className="flex items-center gap-1.5">
-                                                            <Lock className="size-3.5 text-[#8B9099]" />
+                                                            <Lock className="size-3.5" />
                                                             Login to Message
                                                         </span>
                                                     ) : (
@@ -376,9 +331,9 @@ export default function CreatorProfilePage({
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-col justify-between rounded-2xl border border-[#24262B] bg-[#151518] p-5 transition-colors hover:border-[#79AFFF]/40">
+                                        <div className="flex flex-col justify-between rounded-2xl border border-border bg-[#0D0D0F] p-5 transition-colors hover:border-primary/40">
                                             <div>
-                                                <div className="flex size-11 items-center justify-center rounded-xl border border-[#24262B] bg-[#0D0D0F] text-[#79AFFF]">
+                                                <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-[#0D0D0F] text-primary">
                                                     <Users className="size-5" />
                                                 </div>
                                                 <h3 className="mt-4 text-sm font-semibold text-[#F5F7FA]">
@@ -392,19 +347,18 @@ export default function CreatorProfilePage({
                                                 </p>
                                             </div>
 
-                                            <div className="mt-5 border-t border-[#24262B] pt-4">
+                                            <div className="mt-5 border-t border-border pt-4">
                                                 <Button
-                                                    variant="outline"
                                                     onClick={() =>
                                                         handleAccessClick(
                                                             "group"
                                                         )
                                                     }
-                                                    className="w-full border-[#24262B] bg-[#0D0D0F] text-xs font-semibold text-[#F5F7FA] hover:border-[#79AFFF]/40 hover:bg-[#1a1a20]"
+                                                    className="w-full"
                                                 >
                                                     {!ready || !authenticated ? (
                                                         <span className="flex items-center gap-1.5">
-                                                            <Lock className="size-3.5 text-[#8B9099]" />
+                                                            <Lock className="size-3.5" />
                                                             Login to Join
                                                         </span>
                                                     ) : (
@@ -419,53 +373,23 @@ export default function CreatorProfilePage({
                         ) : null}
 
                         {activeTab === "market" ? (
-                            <section className="space-y-6">
-                                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                                    <div className="rounded-2xl border border-[#24262B] bg-[#0D0D0F] p-5">
-                                        <p className="text-xs text-[#8B9099]">
-                                            Price / Minute
-                                        </p>
-                                        <p className="mt-1 text-lg font-semibold text-[#F5F7FA]">
-                                            {creator.price}
-                                        </p>
-                                    </div>
+                            <section className="space-y-8">
+                                <StatStrip
+                                    stats={[
+                                        { label: "Price / Minute", value: creator.price },
+                                        {
+                                            label: "24h Change",
+                                            value: `${isPositive ? "+" : ""}${creator.change.toFixed(2)}%`,
+                                            valueClassName: isPositive
+                                                ? "text-[#22C55E]"
+                                                : "text-[#EF4444]",
+                                        },
+                                        { label: "24h Volume", value: "$4,820" },
+                                        { label: "Minutes Circulating", value: "1,240 min" },
+                                    ]}
+                                />
 
-                                    <div className="rounded-2xl border border-[#24262B] bg-[#0D0D0F] p-5">
-                                        <p className="text-xs text-[#8B9099]">
-                                            24h Change
-                                        </p>
-                                        <p
-                                            className={`mt-1 text-lg font-semibold ${
-                                                isPositive
-                                                    ? "text-[#22C55E]"
-                                                    : "text-[#EF4444]"
-                                            }`}
-                                        >
-                                            {isPositive ? "+" : ""}
-                                            {creator.change.toFixed(2)}%
-                                        </p>
-                                    </div>
-
-                                    <div className="rounded-2xl border border-[#24262B] bg-[#0D0D0F] p-5">
-                                        <p className="text-xs text-[#8B9099]">
-                                            24h Volume
-                                        </p>
-                                        <p className="mt-1 text-lg font-semibold text-[#F5F7FA]">
-                                            $4,820
-                                        </p>
-                                    </div>
-
-                                    <div className="rounded-2xl border border-[#24262B] bg-[#0D0D0F] p-5">
-                                        <p className="text-xs text-[#8B9099]">
-                                            Minutes Circulating
-                                        </p>
-                                        <p className="mt-1 text-lg font-semibold text-[#F5F7FA]">
-                                            1,240 min
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 sm:p-7">
+                                <div>
                                     <div className="flex flex-wrap items-center justify-between gap-4">
                                         <div>
                                             <h3 className="text-sm font-semibold text-[#F5F7FA]">
@@ -476,7 +400,7 @@ export default function CreatorProfilePage({
                                             </p>
                                         </div>
 
-                                        <div className="flex items-center rounded-xl border border-[#24262B] bg-[#151518] p-1">
+                                        <div className="flex items-center rounded-xl border border-border bg-[#151518] p-1">
                                             {["1D", "1W", "1M", "1Y"].map(
                                                 (period) => (
                                                     <button
@@ -495,11 +419,11 @@ export default function CreatorProfilePage({
                                         </div>
                                     </div>
 
-                                    <div className="mt-8 h-[240px] rounded-2xl border border-[#24262B] bg-[#151518]/60 p-4">
+                                    <div className="mt-5 h-[280px] rounded-2xl border border-border bg-[#0D0D0F] p-4">
                                         <div className="relative flex h-full flex-col justify-between">
-                                            <div className="absolute inset-x-0 top-1/4 border-t border-[#24262B]" />
-                                            <div className="absolute inset-x-0 top-1/2 border-t border-[#24262B]" />
-                                            <div className="absolute inset-x-0 top-3/4 border-t border-[#24262B]" />
+                                            <div className="absolute inset-x-0 top-1/4 border-t border-border" />
+                                            <div className="absolute inset-x-0 top-1/2 border-t border-border" />
+                                            <div className="absolute inset-x-0 top-3/4 border-t border-border" />
 
                                             <div className="absolute inset-x-4 bottom-12 top-6">
                                                 <svg
@@ -563,7 +487,7 @@ export default function CreatorProfilePage({
                         ) : null}
 
                         {activeTab === "activity" ? (
-                            <section className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 sm:p-7">
+                            <section>
                                 <div>
                                     <h2 className="text-base font-semibold text-[#F5F7FA]">
                                         Activity History
@@ -574,7 +498,7 @@ export default function CreatorProfilePage({
                                     </p>
                                 </div>
 
-                                <div className="mt-6 space-y-3">
+                                <div className="mt-4 divide-y divide-border border-y border-border">
                                     {[
                                         {
                                             action: `Time purchased (${creator.name})`,
@@ -597,10 +521,10 @@ export default function CreatorProfilePage({
                                     ].map((item, index) => (
                                         <div
                                             key={index}
-                                            className="flex items-center justify-between rounded-2xl border border-[#24262B] bg-[#151518] px-4 py-3.5"
+                                            className="flex items-center justify-between gap-3 py-3.5"
                                         >
                                             <div className="flex items-center gap-3">
-                                                <div className="flex size-9 items-center justify-center rounded-xl border border-[#24262B] bg-[#0D0D0F] text-[#79AFFF]">
+                                                <div className="flex size-9 items-center justify-center rounded-xl border border-border bg-[#0D0D0F] text-primary">
                                                     <Clock className="size-4" />
                                                 </div>
                                                 <div>
@@ -622,8 +546,8 @@ export default function CreatorProfilePage({
                         ) : null}
 
                         {activeTab === "reviews" ? (
-                            <section className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 sm:p-7">
-                                <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between border-b border-[#24262B] pb-6">
+                            <section>
+                                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
                                     <div>
                                         <h2 className="text-base font-semibold text-[#F5F7FA]">
                                             Reviews & Ratings
@@ -652,7 +576,7 @@ export default function CreatorProfilePage({
                                 </div>
 
                                 <div className="flex min-h-[220px] flex-col items-center justify-center text-center py-10">
-                                    <div className="flex size-12 items-center justify-center rounded-2xl border border-[#24262B] bg-[#151518] text-[#8B9099]">
+                                    <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-[#151518] text-[#8B9099]">
                                         <Star className="size-6" />
                                     </div>
                                     <p className="mt-4 text-sm font-semibold text-[#F5F7FA]">
@@ -668,15 +592,15 @@ export default function CreatorProfilePage({
                     </div>
 
                     <div className="min-w-0">
-                        <div className="sticky top-24 space-y-5">
-                            <Card className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 shadow-xl">
-                                <div className="grid grid-cols-2 rounded-xl border border-[#24262B] bg-[#151518] p-1">
+                        <div className="space-y-5 lg:sticky lg:top-[calc(var(--shell-header-height)+1.5rem)]">
+                            <Card className="min-w-0 rounded-3xl border border-border bg-[#0D0D0F] p-5 shadow-xl sm:p-6">
+                                <div className="grid grid-cols-2 rounded-xl border border-border bg-[#151518] p-1">
                                     <button
                                         type="button"
                                         onClick={() => setTradeMode("buy")}
                                         className={`rounded-lg py-2 text-xs font-semibold transition-all ${
                                             tradeMode === "buy"
-                                                ? "bg-[#79AFFF] text-[#050505] shadow-sm"
+                                                ? "bg-primary text-primary-foreground shadow-sm"
                                                 : "text-[#8B9099] hover:text-[#F5F7FA]"
                                         }`}
                                     >
@@ -695,7 +619,7 @@ export default function CreatorProfilePage({
                                     </button>
                                 </div>
 
-                                <div className="mt-6 flex items-baseline justify-between border-b border-[#24262B] pb-5">
+                                <div className="mt-6 flex items-baseline justify-between border-b border-border pb-5">
                                     <div>
                                         <p className="text-xs text-[#8B9099]">
                                             Current price
@@ -732,7 +656,7 @@ export default function CreatorProfilePage({
                                 <div className="mt-4 mb-1">
                                     <div className="flex items-center justify-between mb-2">
                                         <p className="text-[11px] text-[#8B9099]">Price History</p>
-                                        <div className="flex items-center rounded-lg border border-[#24262B] bg-[#151518] p-0.5">
+                                        <div className="flex items-center rounded-lg border border-border bg-[#151518] p-0.5">
                                             {(["1D", "1W", "1M", "1Y"] as ChartTimeframe[]).map((period) => (
                                                 <button
                                                     key={period}
@@ -758,7 +682,7 @@ export default function CreatorProfilePage({
                                     />
                                 </div>
 
-                                <div className="mt-5 border-t border-[#24262B] pt-5">
+                                <div className="mt-5 border-t border-border pt-5">
                                     <p className="text-xs font-medium text-[#8B9099]">
                                         Select minutes
                                     </p>
@@ -780,8 +704,8 @@ export default function CreatorProfilePage({
                                                     }}
                                                     className={`rounded-xl border py-2 text-xs font-semibold transition-all ${
                                                         isSelected
-                                                            ? "border-[#79AFFF] bg-[#79AFFF]/10 text-[#79AFFF]"
-                                                            : "border-[#24262B] bg-[#151518] text-[#8B9099] hover:border-[#79AFFF]/40 hover:text-[#F5F7FA]"
+                                                            ? "border-primary bg-primary/10 text-primary"
+                                                            : "border-border bg-[#151518] text-[#8B9099] hover:border-primary/40 hover:text-[#F5F7FA]"
                                                     }`}
                                                 >
                                                     {mins} min
@@ -793,30 +717,34 @@ export default function CreatorProfilePage({
                                     <div className="mt-3">
                                         <div className="relative">
                                             <input
-                                                type="number"
-                                                min="1"
+                                                type="text"
+                                                inputMode="numeric"
                                                 placeholder="Custom minutes"
                                                 value={customMinutes}
                                                 onChange={(e) => {
                                                     setIsCustom(true);
+                                                    // Text input (not number) so scroll/arrow keys don't change the value.
                                                     setCustomMinutes(
-                                                        e.target.value
+                                                        e.target.value.replace(
+                                                            /\D/g,
+                                                            ""
+                                                        )
                                                     );
                                                 }}
-                                                className={`w-full rounded-xl border bg-[#151518] px-3.5 py-2.5 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] ${
+                                                className={`w-full appearance-none rounded-xl border bg-[#151518] py-2.5 pl-3.5 pr-12 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 ${
                                                     isCustom
-                                                        ? "border-[#79AFFF] ring-1 ring-[#79AFFF]/30"
-                                                        : "border-[#24262B] focus:border-[#79AFFF]/50"
+                                                        ? "border-primary ring-1 ring-primary/30"
+                                                        : "border-border focus:border-primary/50"
                                                 }`}
                                             />
-                                            <span className="pointer-events-none absolute right-3.5 top-2.5 text-xs text-[#8B9099]">
+                                            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#8B9099]">
                                                 min
                                             </span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div className="mt-6 rounded-2xl border border-[#24262B] bg-[#151518] p-4">
+                                <div className="mt-6 rounded-2xl border border-border bg-[#151518] p-4">
                                     <div className="flex items-center justify-between text-xs text-[#8B9099]">
                                         <span>Total minutes</span>
                                         <span className="font-medium text-[#F5F7FA]">
@@ -846,7 +774,9 @@ export default function CreatorProfilePage({
                                                     : "Sell"}
                                             </span>
                                         ) : tradeMode === "buy" ? (
-                                            `Buy ${activeMinutes} Minutes`
+                                            activeMinutes > 0
+                                                ? `Buy ${activeMinutes} Minutes`
+                                                : "Buy Minutes"
                                         ) : (
                                             `Sell Minutes`
                                         )}
@@ -855,7 +785,7 @@ export default function CreatorProfilePage({
                             </Card>
 
 
-                            <Card className="rounded-3xl border border-[#24262B] bg-[#0D0D0F] p-6 shadow-xl">
+                            <Card className="min-w-0 rounded-3xl border border-border bg-[#0D0D0F] p-5 shadow-xl sm:p-6">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-sm font-semibold text-[#F5F7FA]">
                                         Your Position
@@ -899,7 +829,7 @@ export default function CreatorProfilePage({
                                             onClick={() =>
                                                 login()
                                             }
-                                            className="mt-3 border-[#24262B] bg-[#151518] text-xs text-[#F5F7FA] hover:border-[#79AFFF]/40 hover:bg-[#1a1a20]"
+                                            className="mt-3 text-xs"
                                         >
                                             Login
                                         </Button>
@@ -913,3 +843,5 @@ export default function CreatorProfilePage({
         </main>
     );
 }
+
+
