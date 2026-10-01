@@ -687,7 +687,7 @@ export default function CreatorProfilePage({
                                         Select minutes
                                     </p>
 
-                                    <div className="mt-2.5 grid grid-cols-3 gap-2">
+                                    <div className="mt-2.5 flex flex-wrap gap-1.5">
                                         {[15, 30, 60].map((mins) => {
                                             const isSelected =
                                                 !isCustom &&
@@ -702,10 +702,10 @@ export default function CreatorProfilePage({
                                                             mins
                                                         );
                                                     }}
-                                                    className={`rounded-xl border py-2 text-xs font-semibold transition-all ${
+                                                    className={`rounded-lg px-3 py-1.5 text-[11px] font-medium tabular-nums transition-colors active:scale-95 ${
                                                         isSelected
-                                                            ? "border-primary bg-primary/10 text-primary"
-                                                            : "border-border bg-[#151518] text-[#8B9099] hover:border-primary/40 hover:text-[#F5F7FA]"
+                                                            ? "bg-[#2A2C31] text-[#F5F7FA]"
+                                                            : "bg-[#1C1D21] text-[#8B9099] hover:bg-[#24262B] hover:text-[#F5F7FA]"
                                                     }`}
                                                 >
                                                     {mins} min

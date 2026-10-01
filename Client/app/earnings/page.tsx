@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BarChart3, CalendarDays, ChevronRight } from "lucide-react";
 import { usePrivy } from "@privy-io/react-auth";
 
 import { BarChart, LineChart } from "@/components/earnings/charts";
 import { PageSpinner } from "@/components/layout/page-spinner";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getCreatorByUsername } from "@/data/creators";
 import {
     formatRangeLabel,
@@ -90,40 +91,82 @@ export default function EarningsPage() {
         return <PageSpinner label={ready ? "Redirecting" : "Loading"} />;
     }
 
-    const filters = (
-        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:w-auto">
-            <SelectField
-                label="Period"
-                value={period}
-                onChange={(value) => {
-                    const next = value as EarningsPeriod;
-                    setPeriod(next);
-                    setRangeCount(rangeOptions[next][0]);
-                }}
-                options={periodOptions}
-            />
-            <SelectField
-                label="Date range"
-                icon={<CalendarDays className="size-3.5 text-[#8B9099]" />}
-                value={String(rangeCount)}
-                onChange={(value) => setRangeCount(Number(value))}
-                options={rangeOptions[period].map((count) => ({
-                    value: String(count),
-                    label: formatRangeLabel(period, count),
-                }))}
-            />
-        </div>
-    );
+    const rangeLabel = formatRangeLabel(period, rangeCount);
+
+    // Group the event feed under day headings (Today, Yesterday, then dates).
+    const eventGroups: { label: string; items: typeof events }[] = [];
+    for (const event of events) {
+        const label = formatDayHeading(event.date);
+        const group = eventGroups[eventGroups.length - 1];
+        if (group?.label === label) group.items.push(event);
+        else eventGroups.push({ label, items: [event] });
+    }
 
     return (
         <main>
-            <div className="mx-auto max-w-[1600px] px-4 pb-6 sm:px-6 sm:pb-8 lg:px-10">
-                {/* Tabs */}
-                <div className="-mx-4 border-b border-border px-4 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+            {/* Same shape as Home: tab content on the left, a fixed summary column on the right.
+                Below xl the summary column sits above the tabs as a compact strip. */}
+            <div className="mx-auto grid max-w-[1600px] gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 xl:min-h-[calc(100dvh-var(--shell-header-height))] xl:grid-cols-[minmax(0,1fr)_380px]">
+                {/* SUMMARY COLUMN */}
+                <aside className="min-w-0 xl:col-start-2 xl:row-start-1">
+                    {/* On xl the column is sticky. The top padding equals the tabs row (h-12) plus its
+                        gap (1.5rem), so the dropdowns start level with the Earnings chart. */}
+                    <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:sticky xl:top-[calc(var(--shell-header-height)+2rem)] xl:flex xl:flex-col xl:gap-4 xl:pt-[4.5rem]">
+                        <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-2 sm:col-span-2 sm:grid-cols-2 sm:gap-2.5">
+                            <SelectField
+                                label="Period"
+                                icon={<BarChart3 className="size-3.5 text-[#8B9099]" />}
+                                value={period}
+                                onChange={(value) => {
+                                    const next = value as EarningsPeriod;
+                                    setPeriod(next);
+                                    setRangeCount(rangeOptions[next][0]);
+                                }}
+                                options={periodOptions}
+                            />
+                            <SelectField
+                                label="Date range"
+                                icon={<CalendarDays className=" size-3.5 text-[#8B9099]"  />}
+                                value={String(rangeCount)}
+                                onChange={(value) => setRangeCount(Number(value))}
+                                options={rangeOptions[period].map((count) => ({
+                                    value: String(count),
+                                    label: formatRangeLabel(period, count),
+                                }))}
+                            />
+                        </div>
+
+                        <section className="rounded-2xl surface-box p-4 sm:p-5">
+                            <h2 className="text-xs text-[#8B9099]">Total earnings</h2>
+                            <p className="mt-1 truncate text-2xl font-semibold tracking-tight tabular-nums text-[#F5F7FA] sm:text-3xl">
+                                {formatMoney(totalEarnings)}
+                            </p>
+                            <p className="mt-1 text-[11px] text-[#8B9099]">{rangeLabel}</p>
+                        </section>
+
+                        <section className="flex flex-col rounded-2xl surface-box p-4 sm:p-5">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <h2 className="text-xs text-[#8B9099]">Total time holders</h2>
+                                <p className="text-2xl font-semibold tracking-tight tabular-nums text-[#F5F7FA]">
+                                    {totalHolders}
+                                </p>
+                            </div>
+                            <LineChart
+                                values={holderSeries}
+                                startLabel={buckets[0]?.label}
+                                endLabel={buckets[buckets.length - 1]?.label}
+                                className="mt-3 flex h-28 flex-col pt-3 xl:h-48 [&>svg]:min-h-0 [&>svg]:flex-1"
+                            />
+                        </section>
+                    </div>
+                </aside>
+
+                {/* MAIN COLUMN */}
+                <div className="flex min-w-0 flex-col xl:col-start-1 xl:row-start-1">
                     <div
                         role="tablist"
                         aria-label="Earnings sections"
-                        className="flex gap-6 overflow-x-auto [scrollbar-width:none] sm:gap-8 [&::-webkit-scrollbar]:hidden"
+                        className="inline-flex h-12 max-w-full self-start overflow-x-auto rounded-xl border border-border bg-[#151518] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
                         {tabs.map((tab) => {
                             const isActive = activeTab === tab.id;
@@ -134,163 +177,141 @@ export default function EarningsPage() {
                                     role="tab"
                                     aria-selected={isActive}
                                     onClick={() => setActiveTab(tab.id)}
-                                    className={`relative shrink-0 whitespace-nowrap py-3.5 text-sm font-medium transition-colors ${
-                                        isActive ? "text-[#F5F7FA]" : "text-[#8B9099] hover:text-[#F5F7FA]"
+                                    className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 text-xs font-medium transition-colors sm:px-5 sm:text-sm ${
+                                        isActive
+                                            ? "bg-[#24262B] text-[#F5F7FA]"
+                                            : "text-[#8B9099] hover:text-[#F5F7FA]"
                                     }`}
                                 >
                                     {tab.label}
-                                    {isActive ? (
-                                        <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" />
-                                    ) : null}
                                 </button>
                             );
                         })}
                     </div>
-                </div>
 
-                {activeTab === "overview" ? (
-                    <div className="mt-5 space-y-6 sm:mt-6 sm:space-y-8">
-                        {filters}
-
-                        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                            <section className="flex flex-col rounded-2xl surface-box p-4 sm:p-5">
-                                <h2 className="text-xs text-[#8B9099]">Total earnings</h2>
-                                <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[#F5F7FA] sm:text-3xl">
-                                    {formatMoney(totalEarnings)}
-                                </p>
+                    {activeTab === "overview" ? (
+                        <div className="mt-5 flex flex-1 flex-col gap-6 sm:mt-6 sm:gap-8">
+                            <section className="flex flex-col rounded-2xl surface-box p-4 sm:p-6 xl:flex-1">
+                                <div className="flex items-baseline justify-between gap-3">
+                                    <h2 className="text-sm font-semibold text-[#F5F7FA]">Earnings</h2>
+                                    <p className="text-[11px] text-[#8B9099]">{rangeLabel}</p>
+                                </div>
                                 <BarChart
                                     data={earningsSeries}
                                     formatValue={formatMoney}
-                                    className="mt-3 flex h-40 flex-col sm:h-48"
+                                    className="mt-3 flex h-52 flex-col sm:h-72 xl:h-auto xl:min-h-72 xl:flex-1"
                                 />
                             </section>
 
-                            <section className="flex flex-col rounded-2xl surface-box p-4 sm:p-5">
-                                <h2 className="text-xs text-[#8B9099]">Total time holders</h2>
-                                <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-[#F5F7FA] sm:text-3xl">
-                                    {totalHolders}
-                                </p>
-                                <LineChart
-                                    values={holderSeries}
-                                    startLabel={buckets[0]?.label}
-                                    endLabel={buckets[buckets.length - 1]?.label}
-                                    className="mt-3 flex h-40 flex-col pt-5 sm:h-48 [&>svg]:min-h-0 [&>svg]:flex-1"
-                                />
+                            <section>
+                                <div className="flex items-center justify-between">
+                                    <h2 className="text-base font-semibold text-[#F5F7FA]">Top time holders</h2>
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab("holders")}
+                                        className="flex items-center gap-1 text-xs font-medium text-[#8B9099] transition-colors hover:text-primary"
+                                    >
+                                        View all
+                                        <ChevronRight className="size-3.5" />
+                                    </button>
+                                </div>
+                                <HolderList holders={holders.slice(0, 4)} className="mt-3" />
                             </section>
                         </div>
+                    ) : null}
 
-                        <section>
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-base font-semibold text-[#F5F7FA]">Time holders</h2>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveTab("holders")}
-                                    aria-label="View all time holders"
-                                    className="flex size-8 items-center justify-center rounded-full border border-border bg-[#151518] text-[#8B9099] transition-colors hover:text-[#F5F7FA]"
-                                >
-                                    <ChevronRight className="size-4" />
-                                </button>
-                            </div>
-                            <HolderList holders={holders.slice(0, 4)} className="mt-3" />
-                        </section>
-                    </div>
-                ) : null}
-
-                {activeTab === "history" ? (
-                    <div className="mt-5 space-y-6 sm:mt-6 sm:space-y-8">
-                        {filters}
-
-                        <section className="rounded-2xl surface-box p-4 sm:p-5">
-                            <BarChart
-                                data={earningsSeries}
-                                formatValue={formatMoney}
-                                className="flex h-52 flex-col sm:h-64"
-                            />
-                        </section>
-
-                        <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                            <div className="rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5">
-                                <p className="text-xs text-[#8B9099]">Total earnings</p>
-                                <p className="mt-1 truncate text-xl font-semibold tabular-nums text-[#F5F7FA] sm:text-2xl">
-                                    {formatMoney(totalEarnings)}
-                                </p>
-                            </div>
-                            <div className="rounded-2xl surface-box p-4 sm:p-5">
-                                <p className="text-xs text-[#8B9099]">Your time holders</p>
-                                <p className="mt-1 text-xl font-semibold tabular-nums text-[#F5F7FA] sm:text-2xl">
-                                    {totalHolders}
-                                </p>
-                            </div>
-                        </div>
-
-                        <section>
+                    {activeTab === "history" ? (
+                        <section className="mt-5 sm:mt-6">
                             <h2 className="text-base font-semibold text-[#F5F7FA]">Recent earnings</h2>
-                            <ul className="mt-3 space-y-2">
-                                {events.map((event) => {
-                                    const isPurchase = event.kind === "purchase";
-                                    return (
-                                        <li
-                                            key={event.id}
-                                            className="flex items-center gap-3 rounded-2xl surface-box px-3.5 py-3 sm:px-4"
-                                        >
-                                            <div
-                                                className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
-                                                    isPurchase
-                                                        ? "bg-primary/10 text-primary"
-                                                        : "bg-[#22C55E]/10 text-[#22C55E]"
-                                                }`}
-                                            >
-                                                {isPurchase ? (
-                                                    <ArrowDownLeft className="size-4" />
-                                                ) : (
-                                                    <ArrowUpRight className="size-4" />
-                                                )}
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-medium text-[#F5F7FA]">
-                                                    {event.holder}
-                                                </p>
-                                                <p className="truncate text-[11px] text-[#8B9099]">
-                                                    {isPurchase ? "Bought" : "Redeemed"} {event.minutes} min ·{" "}
-                                                    {event.date.toLocaleDateString("en-GB", {
-                                                        day: "numeric",
-                                                        month: "short",
-                                                    })}
-                                                </p>
-                                            </div>
-                                            <p className="shrink-0 text-sm font-semibold tabular-nums text-[#22C55E]">
-                                                +{formatMoney(event.amount)}
-                                            </p>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        </section>
-                    </div>
-                ) : null}
+                            <p className="mt-0.5 text-xs text-[#8B9099]">
+                                Purchases and redemptions of your minutes
+                            </p>
 
-                {activeTab === "holders" ? (
-                    <section className="mt-5 sm:mt-6">
-                        <div className="flex items-end justify-between gap-4">
-                            <div>
-                                <h2 className="text-base font-semibold text-[#F5F7FA]">Time holders</h2>
-                                <p className="mt-0.5 text-xs text-[#8B9099]">
-                                    People holding your minutes, by value
+                            {eventGroups.length === 0 ? (
+                                <p className="mt-4 rounded-2xl border border-dashed border-border py-10 text-center text-xs text-[#8B9099]">
+                                    No earnings yet.
+                                </p>
+                            ) : (
+                                <div className="mt-4 space-y-5">
+                                    {eventGroups.map((group) => (
+                                        <div key={group.label}>
+                                            <h3 className="mb-2 px-1 text-[11px] font-medium uppercase tracking-wider text-[#8B9099]">
+                                                {group.label}
+                                            </h3>
+                                            <ul className="divide-y divide-border overflow-hidden rounded-2xl surface-box">
+                                                {group.items.map((event) => {
+                                                    const isPurchase = event.kind === "purchase";
+                                                    return (
+                                                        <li
+                                                            key={event.id}
+                                                            className="flex items-center gap-3 px-3.5 py-3 sm:px-4"
+                                                        >
+                                                            <div
+                                                                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                                                                    isPurchase
+                                                                        ? "bg-primary/10 text-primary"
+                                                                        : "bg-[#22C55E]/10 text-[#22C55E]"
+                                                                }`}
+                                                            >
+                                                                {isPurchase ? (
+                                                                    <ArrowDownLeft className="size-4" />
+                                                                ) : (
+                                                                    <ArrowUpRight className="size-4" />
+                                                                )}
+                                                            </div>
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="truncate text-sm font-medium text-[#F5F7FA]">
+                                                                    {event.holder}
+                                                                </p>
+                                                                <p className="truncate text-[11px] text-[#8B9099]">
+                                                                    {isPurchase ? "Bought" : "Redeemed"} {event.minutes} min
+                                                                </p>
+                                                            </div>
+                                                            <p className="shrink-0 text-sm font-semibold tabular-nums text-[#22C55E]">
+                                                                +{formatMoney(event.amount)}
+                                                            </p>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    ) : null}
+
+                    {activeTab === "holders" ? (
+                        <section className="mt-5 sm:mt-6">
+                            <div className="flex items-end justify-between gap-4">
+                                <div>
+                                    <h2 className="text-base font-semibold text-[#F5F7FA]">Time holders</h2>
+                                    <p className="mt-0.5 text-xs text-[#8B9099]">
+                                        People holding your minutes, by value
+                                    </p>
+                                </div>
+                                <p className="shrink-0 text-xs text-[#8B9099]">
+                                    <span className="font-semibold tabular-nums text-[#F5F7FA]">
+                                        {holders.length}
+                                    </span>{" "}
+                                    holders
                                 </p>
                             </div>
-                            <p className="shrink-0 text-xs text-[#8B9099]">
-                                <span className="font-semibold tabular-nums text-[#F5F7FA]">
-                                    {holders.length}
-                                </span>{" "}
-                                holders
-                            </p>
-                        </div>
-                        <HolderList holders={holders} className="mt-4" />
-                    </section>
-                ) : null}
+                            <HolderList holders={holders} className="mt-4" />
+                        </section>
+                    ) : null}
+                </div>
             </div>
         </main>
     );
+}
+
+function formatDayHeading(date: Date) {
+    const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const daysAgo = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
+    if (daysAgo === 0) return "Today";
+    if (daysAgo === 1) return "Yesterday";
+    return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 function SelectField({
@@ -307,26 +328,45 @@ function SelectField({
     icon?: React.ReactNode;
 }) {
     return (
-        <label className="relative block min-w-0 sm:w-48">
-            <span className="sr-only">{label}</span>
-            {icon ? (
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">{icon}</span>
-            ) : null}
-            <select
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                className={`h-10 w-full cursor-pointer appearance-none truncate rounded-xl border border-border bg-[#0D0D0F] pr-9 text-xs font-medium text-[#F5F7FA] outline-none transition-colors focus:border-primary/40 focus:ring-1 focus:ring-primary/30 ${
-                    icon ? "pl-8" : "pl-3.5"
-                }`}
+        <Select
+            items={options}
+            value={value}
+            onValueChange={(next) => {
+                if (next !== null) onChange(next);
+            }}
+        >
+            <SelectTrigger
+                aria-label={label}
+                className="w-full min-w-0 cursor-pointer gap-2 rounded-xl border-border bg-[#151518] px-3 text-left data-[size=default]:h-10 sm:gap-2.5 sm:px-3.5 sm:data-[size=default]:h-16 hover:border-primary/30 data-popup-open:border-primary/50 data-popup-open:ring-1 data-popup-open:ring-primary/30 dark:bg-[#151518] dark:hover:bg-[#151518] [&>svg]:size-3.5 [&>svg]:text-[#8B9099] [&>svg]:transition-transform data-popup-open:[&>svg]:rotate-180"
+            >
+                {icon ? (
+                    <span className="flex shrink-0 items-center justify-center rounded-lg sm:size-9 sm:bg-[#1C1D21] [&_svg]:size-3.5 sm:[&_svg]:size-4">
+                        {icon}
+                    </span>
+                ) : null}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
+                    {/* The label only shows on the larger control; aria-label covers phones. */}
+                    <span className="hidden text-[11px] font-medium text-[#8B9099] sm:block">{label}</span>
+                    <SelectValue className="truncate text-xs font-semibold text-[#F5F7FA] sm:text-sm" />
+                </span>
+            </SelectTrigger>
+            <SelectContent
+                alignItemWithTrigger={false}
+                align="start"
+                sideOffset={6}
+                className="rounded-xl border border-border bg-[#0D0D0F] p-1 shadow-2xl ring-0"
             >
                 {options.map((option) => (
-                    <option key={option.value} value={option.value} className="bg-[#0D0D0F]">
+                    <SelectItem
+                        key={option.value}
+                        value={option.value}
+                        className="cursor-pointer rounded-lg py-2 pl-2.5 text-xs font-medium sm:py-2.5 sm:text-sm text-[#8B9099] focus:bg-[#1C1D21] focus:text-[#F5F7FA] data-selected:text-primary [&_svg]:size-3.5 [&_svg]:text-primary"
+                    >
                         {option.label}
-                    </option>
+                    </SelectItem>
                 ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-[#8B9099]" />
-        </label>
+            </SelectContent>
+        </Select>
     );
 }
 
@@ -340,14 +380,11 @@ function HolderList({ holders, className = "" }: { holders: TimeHolder[]; classN
     }
 
     return (
-        <ul className={`grid gap-2 lg:grid-cols-2 lg:gap-3 ${className}`}>
+        <ul className={`divide-y divide-border overflow-hidden rounded-2xl surface-box ${className}`}>
             {holders.map((holder) => {
                 const isPositive = holder.change >= 0;
                 return (
-                    <li
-                        key={holder.id}
-                        className="flex items-center gap-3 rounded-2xl surface-box px-3.5 py-3 sm:px-4"
-                    >
+                    <li key={holder.id} className="flex items-center gap-3 px-3.5 py-3 sm:px-4">
                         {holder.image ? (
                             <img
                                 src={holder.image}
