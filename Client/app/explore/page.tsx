@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
 
-import { CreatorCard } from "@/components/explore/creator-card";
+import { CreatorCard, CreatorCardGrid } from "@/components/explore/creator-card";
 import { PageSpinner } from "@/components/layout/page-spinner";
 import { creators } from "@/data/creators";
 
@@ -102,19 +102,17 @@ export default function ExplorePage() {
                     </div>
 
                     {filteredCreators.length > 0 ? (
-                        // Phones: horizontal snap-scroll row. sm and up: full-width grid stepping
-                        // from 2 to 5 columns, so desktop shows five wide, short cards per row.
-                        <div className="-mx-4 mt-6 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:snap-start sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 md:grid-cols-3 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5">
+                        // Two columns on phones, then auto-fill at >= 220px per card.
+                        <CreatorCardGrid className="mt-6">
                             {filteredCreators.map((creator) => (
                                 <CreatorCard
-                                    key={`all-${creator.username}`}
+                                    key={creator.username}
                                     {...creator}
-                                    size="compact"
-                                    imageAspect="aspect-[2/1] sm:aspect-[15/10]"
-                                    className="w-[220px] shrink-0 sm:w-full"
+                                    variant="overlay"
+                                    className="w-full min-w-0"
                                 />
                             ))}
-                        </div>
+                        </CreatorCardGrid>
                     ) : (
                         <div className="mt-6 flex min-h-[300px] flex-col items-center justify-center rounded-3xl border border-dashed border-border p-8 text-center">
                             <div className="flex size-14 items-center justify-center rounded-2xl border border-border bg-[#151518] text-[#8B9099]">

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, Star } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 
 export type CreatorCardProps = {
@@ -19,13 +19,20 @@ export type CreatorCardProps = {
      * "responsive" is compact on phones and default from sm up.
      */
     size?: "default" | "compact" | "responsive";
+    /**
+     * "stacked": photo on top, details below (default).
+     * "overlay": photo fills the whole card and the details sit on a dark fade at the
+     * bottom, so the card stays short. Always responsive; `size` is ignored.
+     */
+    variant?: "stacked" | "overlay";
     className?: string;
     /** Overrides the image's aspect ratio class, e.g. "aspect-[3/2]". */
     imageAspect?: string;
 };
 
-// Responsive grid for creator cards: columns are added only when each card
-// can stay at least ~220px (240px on desktop) wide, so cards never get narrow.
+// Responsive grid for creator cards: two columns on phones (pair with size="compact"
+// or "responsive"), then a column is added whenever every card can stay at least
+// 220px wide (2 on small tablets, 3 on tablets, 4 on laptops, 5+ on wide desktops).
 export function CreatorCardGrid({
     children,
     className = "",
@@ -35,7 +42,7 @@ export function CreatorCardGrid({
 }) {
     return (
         <div
-            className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-3.5 sm:gap-4 lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-4.5 ${className}`}
+            className={`grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] sm:gap-4 ${className}`}
         >
             {children}
         </div>
@@ -48,50 +55,47 @@ const sizeStyles = {
     default: {
         card: "rounded-[28px] p-2",
         imageWrap: "rounded-[22px]",
-        image: "aspect-[1/0.85]",
-        rating: "left-3 top-3 px-3 py-1.5 text-sm",
-        body: "px-2 pb-2 pt-4",
+        image: "aspect-square",
+        rating: "left-3 top-3 gap-1.5 py-2 pl-2.5 pr-3 text-sm",
+        body: "px-2 pb-1.5 pt-3",
         name: "text-base",
         badge: "size-4",
-        username: "mt-1 text-xs",
-        description: "h-10 text-sm leading-5",
-        divider: "my-4",
+        description: "mt-1 h-10 text-sm leading-5",
+        divider: "my-3",
         price: "text-base",
         unit: "text-sm",
         change: "text-sm",
-        button: "mt-4",
+        button: "mt-3",
     },
     compact: {
         card: "rounded-[22px] p-1.5",
         imageWrap: "rounded-[17px]",
-        image: "aspect-[16/10]",
-        rating: "left-2 top-2 px-2 py-0.5 text-[11px]",
-        body: "px-1.5 pb-1.5 pt-3",
+        image: "aspect-square",
+        rating: "left-2 top-2 gap-1 py-1.5 pl-2 pr-2.5 text-xs",
+        body: "px-1.5 pb-1 pt-2",
         name: "text-sm",
         badge: "size-3.5",
-        username: "mt-0.5 text-[11px]",
         description: "h-8 text-xs leading-4",
-        divider: "my-3",
+        divider: "my-2",
         price: "text-sm",
         unit: "text-xs",
         change: "text-xs",
-        button: "mt-3 h-8 text-xs",
+        button: "mt-2 h-8 text-xs",
     },
     responsive: {
         card: "rounded-[22px] p-1.5 sm:rounded-[28px] sm:p-2",
         imageWrap: "rounded-[17px] sm:rounded-[22px]",
-        image: "aspect-[16/10] sm:aspect-[1/0.85]",
-        rating: "left-2 top-2 px-2 py-0.5 text-[11px] sm:left-3 sm:top-3 sm:px-3 sm:py-1.5 sm:text-sm",
-        body: "px-1.5 pb-1.5 pt-3 sm:px-2 sm:pb-2 sm:pt-4",
+        image: "aspect-square",
+        rating: "left-2 top-2 gap-1 py-1.5 pl-2 pr-2.5 text-xs sm:left-3 sm:top-3 sm:gap-1.5 sm:py-2 sm:pl-2.5 sm:pr-3 sm:text-sm",
+        body: "px-1.5 pb-1 pt-2.5 sm:px-2 sm:pb-1.5 sm:pt-3",
         name: "text-sm sm:text-base",
         badge: "size-3.5 sm:size-4",
-        username: "mt-0.5 text-[11px] sm:mt-1 sm:text-xs",
-        description: "h-8 text-xs leading-4 sm:h-10 sm:text-sm sm:leading-5",
-        divider: "my-3 sm:my-4",
+        description: "mt-0.5 h-8 text-xs leading-4 sm:mt-1 sm:h-10 sm:text-sm sm:leading-5",
+        divider: "my-2.5 sm:my-3",
         price: "text-sm sm:text-base",
         unit: "text-xs sm:text-sm",
         change: "text-xs sm:text-sm",
-        button: "mt-3 h-8 text-xs sm:mt-4 sm:h-10 sm:text-sm",
+        button: "mt-2.5 h-8 text-xs sm:mt-3 sm:h-10 sm:text-sm",
     },
 };
 
@@ -104,9 +108,25 @@ export function CreatorCard({
     change,
     description,
     size = "default",
+    variant = "stacked",
     className = "",
     imageAspect,
 }: CreatorCardProps) {
+    if (variant === "overlay") {
+        return (
+            <OverlayCreatorCard
+                name={name}
+                username={username}
+                image={image}
+                rating={rating}
+                price={price}
+                change={change}
+                description={description}
+                className={className}
+            />
+        );
+    }
+
     const isPositive = change >= 0;
     const styles = sizeStyles[size];
     const cleanUsername = username.replace(/^@/, "");
@@ -114,23 +134,47 @@ export function CreatorCard({
 
     return (
         <div
-            className={`relative flex flex-col overflow-hidden border border-border bg-card ${styles.card} ${
+            className={`relative flex flex-col overflow-hidden border border-border bg-card has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-primary/60 ${styles.card} ${
                 className || "w-[300px] shrink-0"
             }`}
         >
             {/* Whole card links to the profile; the Buy button sits above this layer. */}
-            <Link href={href} aria-label={`View ${name}`} className="absolute inset-0 z-0" />
+            <Link
+                href={href}
+                aria-label={`View ${name} (@${cleanUsername})`}
+                className="absolute inset-0 z-0 outline-none"
+            />
 
-            {/* pointer-events-none so clicks on the image fall through to the card link */}
-            <div className={`pointer-events relative overflow-hidden ${styles.imageWrap}`}>
+            {/* Square frame to match square profile photos, so they show whole and edge to edge.
+                Any other shape is still shown whole (object-contain); a blurred copy of the same
+                photo fills the spare edges so there are never empty bars. pointer-events-none lets clicks reach the card link. */}
+            <div
+                className={`pointer-events-none relative isolate overflow-hidden bg-[#151518] ${styles.imageWrap} ${
+                    imageAspect ?? styles.image
+                }`}
+            >
+                <img
+                    src={image}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 size-full scale-125 object-cover opacity-70 blur-xl"
+                />
                 <img
                     src={image}
                     alt={name}
-                    className={`w-full h-full ${imageAspect ?? styles.image}`}
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                    className="absolute inset-0 size-full object-contain"
                 />
 
-                <div className={`absolute rounded-full bg-black/60 font-medium text-white ${styles.rating}`}>
-                    ★ {rating.toFixed(2)}
+                {/* Mid-grey glass: dark enough for white text on bright photos, light enough (plus the
+                thin light ring) to stand out on black ones. */}
+                <div className={`absolute flex items-center rounded-full bg-[#3A3B40]/70 font-medium leading-none tabular-nums text-white shadow-[0_2px_8px_rgba(0,0,0,0.25)] ring-1 ring-white/20 backdrop-blur-md ${styles.rating}`}>
+                    <Star className="size-[1.05em] fill-white text-white" />
+                    {rating.toFixed(1)}
                 </div>
             </div>
 
@@ -140,9 +184,7 @@ export function CreatorCard({
                     <BadgeCheck className={`shrink-0 text-primary ${styles.badge}`} />
                 </div>
 
-                <p className={`truncate text-muted-foreground ${styles.username}`}>@{cleanUsername}</p>
-
-                <p className={`mt-1 line-clamp-2 text-muted-foreground ${styles.description}`}>
+                <p className={`line-clamp-2 text-muted-foreground ${styles.description}`}>
                     {description}
                 </p>
 
@@ -166,6 +208,103 @@ export function CreatorCard({
                     href={href}
                     className={buttonVariants({
                         className: `relative z-10 w-full ${styles.button}`,
+                    })}
+                >
+                    Buy time
+                </Link>
+            </div>
+        </div>
+    );
+}
+
+// Full-bleed variant: the photo fills the card; a spacer reserves the clear top part of
+// the photo, and the details are pulled up over a dark fade at the bottom.
+function OverlayCreatorCard({
+    name,
+    username,
+    image,
+    rating,
+    price,
+    change,
+    description,
+    className = "",
+}: Omit<CreatorCardProps, "size" | "variant" | "imageAspect">) {
+    const isPositive = change >= 0;
+    const cleanUsername = username.replace(/^@/, "");
+    const href = `/creator/${cleanUsername}`;
+    // Compact cards show the first name only; the full name stays in the link label.
+    const firstName = name.trim().split(/\s+/)[0] || name;
+
+    return (
+        <div
+            className={`relative isolate flex flex-col overflow-hidden rounded-[22px] border border-border bg-[#0D0D0F] has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-primary/60 sm:rounded-[26px] ${
+                className || "w-[240px] shrink-0"
+            }`}
+        >
+            <img
+                src={image}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                // A full-width square pinned to the top: square profile photos show edge to edge
+                // with no side cropping, and the card keeps its size.
+                className="pointer-events-none absolute inset-x-0 top-0 -z-10 aspect-square w-full object-cover object-top"
+            />
+            {/* Clear over most of the photo, then fading into the card colour behind the text;
+                fully opaque by the photo's bottom edge so the seam never shows. */}
+            <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-black/0 from-35% via-[#0D0D0F]/85 via-55% to-[#0D0D0F] to-70%" />
+
+            {/* Whole card links to the profile; the Buy button sits above this layer. */}
+            <Link
+                href={href}
+                aria-label={`View ${name} (@${cleanUsername})`}
+                className="absolute inset-0 z-0 outline-none"
+            />
+
+            {/* Mid-grey glass: dark enough for white text on bright photos, light enough (plus the
+                thin light ring) to stand out on black ones. */}
+            <div className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 py-1 pl-2 pr-2.5 text-xs rounded-full bg-[#3A3B40]/70 font-medium leading-none tabular-nums text-white shadow-[0_2px_8px_rgba(0,0,0,0.25)] ring-1 ring-white/20 backdrop-blur-md sm:right-3 sm:top-3 sm:gap-1.5 sm:py-1.5 sm:pl-2.5 sm:pr-3 sm:text-sm">
+                <Star className="size-3 fill-white text-white sm:size-3.5" />
+                {rating.toFixed(1)}
+            </div>
+
+            {/* Reserves the clear part of the photo. */}
+            <div aria-hidden="true" className="aspect-[4/3]" />
+
+            <div className="pointer-events-none relative -mt-7 flex flex-1 flex-col px-3 pb-3 sm:-mt-10 sm:px-4 sm:pb-4">
+                <div className="flex min-w-0 items-center gap-1.5">
+                    <h3 className="truncate text-[15px] font-semibold tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] sm:text-lg">
+                        {firstName}
+                    </h3>
+                    <BadgeCheck className="size-3.5 shrink-0 fill-primary text-[#0D0D0F] sm:size-[18px]" />
+                </div>
+
+                <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#B4B8BF] sm:mt-1 sm:text-sm sm:leading-5">
+                    {description}
+                </p>
+
+                <div className="mt-auto flex items-center justify-between gap pt-2">
+                    <p className="min-w-0 truncate text-sm font-semibold tabular-nums text-[#F5F7FA] sm:text-base">
+                        {price}
+                        <span className="ml-1 text-xs font-normal text-[#8B9099] sm:text-sm">/min</span>
+                    </p>
+                    <p
+                        className={`shrink-0 text-xs font-medium tabular-nums sm:text-sm ${
+                            isPositive ? "text-[#22C55E]" : "text-[#EF4444]"
+                        }`}
+                    >
+                        {isPositive ? "▲ +" : "▼ "}
+                        {Math.abs(change).toFixed(2)}%
+                    </p>
+                </div>
+
+                <Link
+                    href={href}
+                    className={buttonVariants({
+                        className:
+                            "pointer-events-auto relative z-10 mt-2.5 h-10 w-full rounded-xl text-sm font-semibold sm:mt-3 sm:h-11 sm:rounded-2xl",
                     })}
                 >
                     Buy time
