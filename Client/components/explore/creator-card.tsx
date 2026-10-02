@@ -57,45 +57,45 @@ const sizeStyles = {
         imageWrap: "rounded-[22px]",
         image: "aspect-square",
         rating: "left-3 top-3 gap-1.5 py-2 pl-2.5 pr-3 text-sm",
-        body: "px-2 pb-1.5 pt-3",
-        name: "text-base",
+        body: "px-2 pb-1 pt-2.5",
+        name: "text-[15px]",
         badge: "size-4",
-        description: "mt-1 h-10 text-sm leading-5",
-        divider: "my-3",
-        price: "text-base",
-        unit: "text-sm",
-        change: "text-sm",
-        button: "mt-3",
+        description: "mt-0.5 h-9 text-[13px] leading-[18px]",
+        divider: "my-2.5",
+        price: "text-[15px]",
+        unit: "text-[13px]",
+        change: "text-[13px]",
+        button: "mt-2.5 h-9 text-sm",
     },
     compact: {
         card: "rounded-[22px] p-1.5",
         imageWrap: "rounded-[17px]",
         image: "aspect-square",
         rating: "left-2 top-2 gap-1 py-1.5 pl-2 pr-2.5 text-xs",
-        body: "px-1.5 pb-1 pt-2",
-        name: "text-sm",
+        body: "px-1 pb-0.5 pt-1.5",
+        name: "text-[13px]",
         badge: "size-3.5",
-        description: "h-8 text-xs leading-4",
-        divider: "my-2",
-        price: "text-sm",
-        unit: "text-xs",
-        change: "text-xs",
-        button: "mt-2 h-8 text-xs",
+        description: "mt-1 h-7 text-[11px] leading-[14px]",
+        divider: "my-1.5",
+        price: "text-[13px]",
+        unit: "text-[11px]",
+        change: "text-[11px]",
+        button: "mt-1.5 h-7 text-[11px]",
     },
     responsive: {
         card: "rounded-[22px] p-1.5 sm:rounded-[28px] sm:p-2",
         imageWrap: "rounded-[17px] sm:rounded-[22px]",
         image: "aspect-square",
         rating: "left-2 top-2 gap-1 py-1.5 pl-2 pr-2.5 text-xs sm:left-3 sm:top-3 sm:gap-1.5 sm:py-2 sm:pl-2.5 sm:pr-3 sm:text-sm",
-        body: "px-1.5 pb-1 pt-2.5 sm:px-2 sm:pb-1.5 sm:pt-3",
-        name: "text-sm sm:text-base",
+        body: "px-1 pb-0.5 pt-1.5 sm:px-2 sm:pb-1 sm:pt-2.5",
+        name: "text-[13px] sm:text-[15px]",
         badge: "size-3.5 sm:size-4",
-        description: "mt-0.5 h-8 text-xs leading-4 sm:mt-1 sm:h-10 sm:text-sm sm:leading-5",
-        divider: "my-2.5 sm:my-3",
-        price: "text-sm sm:text-base",
-        unit: "text-xs sm:text-sm",
-        change: "text-xs sm:text-sm",
-        button: "mt-2.5 h-8 text-xs sm:mt-3 sm:h-10 sm:text-sm",
+        description: "h-7 text-[11px] leading-[14px] sm:mt-0.5 sm:h-9 sm:text-[13px] sm:leading-[18px]",
+        divider: "my-1.5 sm:my-2.5",
+        price: "text-[13px] sm:text-[15px]",
+        unit: "text-[11px] sm:text-[13px]",
+        change: "text-[11px] sm:text-[13px]",
+        button: "mt-1.5 h-7 text-[11px] sm:mt-2.5 sm:h-9 sm:text-sm",
     },
 };
 
@@ -273,19 +273,19 @@ function OverlayCreatorCard({
             {/* Reserves the clear part of the photo. */}
             <div aria-hidden="true" className="aspect-[4/3]" />
 
-            <div className="pointer-events-none relative -mt-7 flex flex-1 flex-col px-3 pb-3 sm:-mt-10 sm:px-4 sm:pb-4">
+            <div className="pointer-events-none relative -mt-7 flex flex-1 flex-col px-2.5 pb-2.5 sm:-mt-10 sm:px-3 sm:pb-3">
                 <div className="flex min-w-0 items-center gap-1.5">
-                    <h3 className="truncate text-[15px] font-semibold tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] sm:text-lg">
+                    <h3 className="truncate text-sm font-semibold tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] sm:text-base">
                         {firstName}
                     </h3>
                     <BadgeCheck className="size-3.5 shrink-0 fill-primary text-[#0D0D0F] sm:size-[18px]" />
                 </div>
 
-                <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#B4B8BF] sm:mt-1 sm:text-sm sm:leading-5">
+                <p className="mt-0.5 line-clamp-2 text-[11px] leading-[14px] text-[#B4B8BF] sm:text-[13px] sm:leading-[18px]">
                     {description}
                 </p>
 
-                <div className="mt-auto flex items-center justify-between gap pt-2">
+                <div className="mt-auto flex items-center justify-between gap-2 pt-1.5 sm:pt-2">
                     <p className="min-w-0 truncate text-sm font-semibold tabular-nums text-[#F5F7FA] sm:text-base">
                         {price}
                         <span className="ml-1 text-xs font-normal text-[#8B9099] sm:text-sm">/min</span>
@@ -304,7 +304,7 @@ function OverlayCreatorCard({
                     href={href}
                     className={buttonVariants({
                         className:
-                            "pointer-events-auto relative z-10 mt-2.5 h-10 w-full rounded-xl text-sm font-semibold sm:mt-3 sm:h-11 sm:rounded-2xl",
+                            "pointer-events-auto relative z-10 mt-2 h-8 w-full rounded-xl text-xs font-semibold sm:mt-2.5 sm:h-9 sm:text-sm",
                     })}
                 >
                     Buy time
