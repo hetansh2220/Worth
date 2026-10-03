@@ -150,16 +150,13 @@ export default function ProfilePage() {
 
     return (
         <main>
-            <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
-                {/* COVER + IDENTITY */}
+            {/* Simple single column: identity on top, then the editable fields. No banner or cards. */}
+            <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+                {/* IDENTITY */}
                 <section>
-                    <div className="relative h-28 overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-[#1A1B1F] via-[#0D0D0F] to-[#050506] sm:h-40">
-                        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.06),transparent_60%)]" />
-                    </div>
-
-                    <div className="-mt-10 flex flex-col gap-4 px-2 sm:-mt-12 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-                        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:gap-5">
-                            <Avatar className="size-20 shrink-0 rounded-2xl border-4 border-background shadow-xl sm:size-28">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+                            <Avatar className="size-20 shrink-0 rounded-2xl border border-border sm:size-24">
                                 <AvatarImage
                                     src={displayedAvatar}
                                     alt={displayName || username}
@@ -201,7 +198,7 @@ export default function ProfilePage() {
                 </section>
 
                 {/* EDIT PROFILE */}
-                <section className="mt-8 rounded-3xl surface-box p-5 sm:p-7">
+                <section className="mt-8 border-t border-border pt-8">
                     <h2 className="text-base font-semibold text-[#F5F7FA]">
                         Edit Profile Information
                     </h2>

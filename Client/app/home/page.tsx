@@ -130,7 +130,7 @@ export default function HomePage() {
                 {/* RIGHT: holdings, watchlist (on xl they stretch to match the left column) */}
                 <aside className="xl:col-start-2 xl:row-start-2">
                     <div className="grid gap-4 sm:grid-cols-2 xl:h-full xl:grid-cols-1 xl:grid-rows-2 xl:gap-5">
-                        <section className="flex flex-col rounded-2xl surface-rim p-4 sm:p-5">
+                        <section className="flex flex-col rounded-2xl surface-box p-4 sm:p-5">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">My holdings</h2>
                                 <Wallet className="size-4 text-[#8B9099]" />
@@ -148,7 +148,7 @@ export default function HomePage() {
                             </div>
                         </section>
 
-                        <section className="flex flex-col rounded-2xl surface-rim p-4 sm:p-5">
+                        <section className="flex flex-col rounded-2xl surface-box p-4 sm:p-5">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-[#F5F7FA]">Watchlist</h2>
                                 <BarChart3 className="size-4 text-[#8B9099]" />

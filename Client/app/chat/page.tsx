@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
     ArrowLeft,
     BadgeCheck,
-    Calendar,
     CheckCheck,
     Clock,
     Info,
@@ -452,21 +451,6 @@ export default function ChatPage() {
                                     <Clock />
                                     {balance} min held
                                 </Badge>
-
-                                {isDirect && activeChat.username ? (
-                                    <Link
-                                        href={`/creator/${activeChat.username}`}
-                                        aria-label="Book a call"
-                                        className={buttonVariants({
-                                            variant: "outline",
-                                            size: "sm",
-                                            className: "h-7 gap-1 px-2.5 text-[11px] text-primary",
-                                        })}
-                                    >
-                                        <Calendar className="size-3.5" />
-                                        <span className="hidden sm:inline">Book call</span>
-                                    </Link>
-                                ) : null}
 
                                 <Tooltip>
                                     <TooltipTrigger

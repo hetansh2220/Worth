@@ -26,8 +26,8 @@ type Enabled = Record<ProductId, boolean>;
 
 const MAX_INTEGER_DIGITS = 5;
 
-const EMPTY_DRAFTS: Drafts = { dm: "", group: "", meet: "" };
-const NONE_ENABLED: Enabled = { dm: false, group: false, meet: false };
+const EMPTY_DRAFTS: Drafts = { dm: "", group: "" };
+const NONE_ENABLED: Enabled = { dm: false, group: false };
 
 // Keep only what the product accepts: whole minutes, or a USD amount with up to 2 decimals.
 function sanitize(product: ProductDefinition, raw: string) {
@@ -490,7 +490,7 @@ function PublishedContent({ username, avatar }: { username?: string; avatar?: st
                 ) : null}
                 <h2 className="mt-4 text-xl font-semibold tracking-tight text-[#F5F7FA]">You are all set!</h2>
                 <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-[#8B9099]">
-                    Friends and fans can now buy, trade, and book your time.
+                    Friends and fans can now buy and trade your time.
                 </p>
             </div>
 

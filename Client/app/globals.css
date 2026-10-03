@@ -166,6 +166,11 @@
   }
   html {
     @apply font-sans;
+    /* Always reserve the scrollbar's space so the content width is the same on every
+       page, whether or not it scrolls. Without this, width-driven layouts (like the
+       Explore grid's auto-fill columns) can render differently depending on which page
+       you navigated from. */
+    scrollbar-gutter: stable;
   }
 }
 
@@ -188,21 +193,4 @@
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.03),
     0 12px 32px -12px rgb(0 0 0 / 0.6);
-}
-
-/* Rim surface: a lighter shade of the card itself, brightest along the top rim and
-   fading out down the sides, like light catching the top of the panel. Same
-   padding-box/border-box trick as surface-box. */
-@utility surface-rim {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(var(--card), var(--card)) padding-box,
-    linear-gradient(
-        180deg,
-        color-mix(in oklab, var(--card), white 26%) 0%,
-        color-mix(in oklab, var(--card), white 12%) 10%,
-        color-mix(in oklab, var(--card), white 5%) 35%,
-        color-mix(in oklab, var(--card), white 3%) 100%
-      )
-      border-box;
 }

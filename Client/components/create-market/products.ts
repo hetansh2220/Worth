@@ -1,6 +1,6 @@
-import { MessageSquare, Users, Video, type LucideIcon } from "lucide-react";
+import { MessageSquare, Users, type LucideIcon } from "lucide-react";
 
-export type ProductId = "dm" | "group" | "meet";
+export type ProductId = "dm" | "group";
 
 export type ProductDefinition = {
     id: ProductId;
@@ -17,7 +17,7 @@ export type ProductDefinition = {
     presets: number[];
 };
 
-// WORTH offers exactly these three products, in this order.
+// WORTH offers these products, in this order. (1-on-1 calls are not offered yet.)
 export const PRODUCTS: ProductDefinition[] = [
     {
         id: "dm",
@@ -41,18 +41,6 @@ export const PRODUCTS: ProductDefinition[] = [
         sheetTitle: "Set required minutes",
         sheetDescription: "The minimum minutes someone must hold to join your group chat.",
         setLabel: "Set required minutes",
-        presets: [5, 10, 25],
-    },
-    {
-        id: "meet",
-        title: "Meet",
-        description: "Let fans book 1-on-1 video calls with you for face-to-face guidance.",
-        icon: Video,
-        kind: "price",
-        unit: "minute",
-        sheetTitle: "Set your fixed price",
-        sheetDescription: "Your price per minute, for all video calls.",
-        setLabel: "Set your fixed price",
         presets: [5, 10, 25],
     },
 ];
