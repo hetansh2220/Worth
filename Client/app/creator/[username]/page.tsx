@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
@@ -49,8 +49,8 @@ export default function CreatorProfilePage({
     const creator = getCreatorByUsername(resolvedParams.username);
 
     const [activeTab, setActiveTab] = useState<TabType>("about");
-    // No side picked until the user taps Buy or Sell (Polymarket-style).
-    const [tradeMode, setTradeMode] = useState<TradeSide | null>(null);
+    // Buy is the primary default action; users can switch to Sell at any time.
+    const [tradeMode, setTradeMode] = useState<TradeSide | null>("buy");
     // Phones/tablets: the trade form opens in a bottom sheet.
     const [tradeSheetOpen, setTradeSheetOpen] = useState(false);
     const [selectedMinutes, setSelectedMinutes] = useState<number>(15);
@@ -59,6 +59,8 @@ export default function CreatorProfilePage({
     const [isWatchlisted, setIsWatchlisted] = useState<boolean>(false);
     const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
     const [creatorTimeframe, setCreatorTimeframe] = useState<ChartTimeframe>("1D");
+    const [mobileTradeBarVisible, setMobileTradeBarVisible] = useState(true);
+    const lastScrollY = useRef(0);
 
     const numericPrice = creator
         ? parseFloat(creator.price.replace(/[^0-9.]/g, "")) || 0
@@ -73,7 +75,27 @@ export default function CreatorProfilePage({
         );
     }, [creator, creatorTimeframe, numericPrice]);
 
-    if (!creator) {
+        useEffect(() => {
+            const handleScroll = () => {
+                const currentScrollY = window.scrollY;
+
+                if (currentScrollY <= 8) {
+                    setMobileTradeBarVisible(true);
+                } else if (currentScrollY > lastScrollY.current + 4) {
+                    setMobileTradeBarVisible(false);
+                } else if (currentScrollY < lastScrollY.current - 4) {
+                    setMobileTradeBarVisible(true);
+                }
+
+                lastScrollY.current = currentScrollY;
+            };
+
+            lastScrollY.current = window.scrollY;
+            window.addEventListener("scroll", handleScroll, { passive: true });
+            return () => window.removeEventListener("scroll", handleScroll);
+        }, []);
+
+        if (!creator) {
         const cleanUser = decodeURIComponent(resolvedParams.username).replace(
             /^@/,
             ""
@@ -296,27 +318,6 @@ export default function CreatorProfilePage({
                                 className="mt-4"
                             />
 
-                            {/* Polymarket-style sides; each opens the trade form for that side. */}
-                            <div className="mt-5 grid grid-cols-2 gap-3">
-                                <SideButton
-                                    side="buy"
-                                    price={creator.price}
-                                    selected={false}
-                                    onClick={() => {
-                                        setTradeMode("buy");
-                                        setTradeSheetOpen(true);
-                                    }}
-                                />
-                                <SideButton
-                                    side="sell"
-                                    price={creator.price}
-                                    selected={false}
-                                    onClick={() => {
-                                        setTradeMode("sell");
-                                        setTradeSheetOpen(true);
-                                    }}
-                                />
-                            </div>
                         </section>
 
                         <div className="border-b border-border">
@@ -587,6 +588,42 @@ export default function CreatorProfilePage({
 
                     <div className="min-w-0">
                         <div className="space-y-5 lg:sticky lg:top-[calc(var(--shell-header-height)+1.5rem)]">
+                            <Card className="hidden min-w-0 rounded-3xl surface-box p-5 sm:p-6 lg:block">
+                                <div className="mb-5 flex items-center gap-3 border-b border-border pb-5">
+                                    <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-border bg-[#151518]">
+                                        <img src={creator.image} alt="" className="size-full object-cover" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-base font-semibold text-[#F5F7FA]">
+                                            {creator.name}
+                                        </p>
+                                        <p className="mt-0.5 text-xs text-[#8B9099]">
+                                            {creator.price} / min · creator access
+                                        </p>
+                                    </div>
+                                </div>
+                                <TradePanel
+                                    side={tradeMode}
+                                    onSideChange={setTradeMode}
+                                    price={creator.price}
+                                    selectedMinutes={selectedMinutes}
+                                    isCustom={isCustom}
+                                    customMinutes={customMinutes}
+                                    onPreset={(mins) => {
+                                        setIsCustom(false);
+                                        setSelectedMinutes(mins);
+                                    }}
+                                    onCustomChange={(value) => {
+                                        setIsCustom(true);
+                                        setCustomMinutes(value);
+                                    }}
+                                    activeMinutes={activeMinutes}
+                                    totalCost={totalCost}
+                                    isSignedIn={ready && authenticated}
+                                    onSubmit={handleTradeSubmit}
+                                />
+                            </Card>
+
                             <Card className="min-w-0 rounded-3xl surface-box p-5 sm:p-6">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-sm font-semibold text-[#F5F7FA]">
@@ -643,19 +680,58 @@ export default function CreatorProfilePage({
                 </div>
             </div>
 
+            <div className="h-20 lg:hidden" aria-hidden="true" />
+
+            <div className={`fixed inset-x-0 bottom-(--shell-footer-height) z-30 border-t border-border bg-[#0D0D0F]/95 px-4 py-3 shadow-[0_-12px_32px_rgb(0_0_0/0.35)] backdrop-blur-xl transition-transform duration-200 lg:hidden ${mobileTradeBarVisible ? "translate-y-0" : "translate-y-full"}`}>
+                <div className="mx-auto grid max-w-md grid-cols-2 gap-3">
+                    <SideButton
+                        side="buy"
+                        price={creator.price}
+                        selected={false}
+                        onClick={() => {
+                            setTradeMode("buy");
+                            setTradeSheetOpen(true);
+                        }}
+                    />
+                    <SideButton
+                        side="sell"
+                        price={creator.price}
+                        selected={false}
+                        onClick={() => {
+                            setTradeMode("sell");
+                            setTradeSheetOpen(true);
+                        }}
+                    />
+                </div>
+            </div>
+
             {/* Trade form: shadcn Sheet sliding up from the bottom. Full width on phones,
                 a centered 32rem panel on larger screens. */}
             <Sheet open={tradeSheetOpen} onOpenChange={setTradeSheetOpen}>
                 <SheetContent
                     side="bottom"
-                    className="mx-auto max-h-[90dvh] w-full max-w-lg gap-0 overflow-y-auto rounded-t-3xl border-x border-border bg-[#0D0D0F] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5"
+                    className="trade-sheet-content mx-auto max-h-[90dvh] w-full max-w-lg gap-0 overflow-y-auto rounded-t-3xl border-x border-border bg-[#0D0D0F] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-2xl sm:max-h-[min(720px,calc(100dvh-3rem))] sm:max-w-[556px] sm:rounded-2xl sm:border"
                 >
-                    <SheetHeader className="mb-4 p-0 pr-10">
+                    <div className="mx-auto mb-4 h-1 w-12 rounded-full bg-[#2A2C31] sm:hidden" aria-hidden="true" />
+                    <div className="mb-5 flex items-center gap-3 sm:hidden">
+                        <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-border bg-[#151518]">
+                            <img src={creator.image} alt="" className="size-full object-cover" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-base font-semibold text-[#F5F7FA]">
+                                {creator.name}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[#8B9099]">
+                                {creator.price} / min · creator access
+                            </p>
+                        </div>
+                    </div>
+                    <SheetHeader className="mb-5 hidden p-0 pr-10 sm:block">
                         <SheetTitle className="text-sm font-semibold text-[#F5F7FA]">
                             Trade {creator.name}
                         </SheetTitle>
                         <SheetDescription className="text-xs text-[#8B9099]">
-                            {creator.price} / min · choose Buy or Sell and the minutes.
+                            {creator.price} / min · choose Buy or Sell and the minutes
                         </SheetDescription>
                     </SheetHeader>
                         <TradePanel
@@ -676,6 +752,7 @@ export default function CreatorProfilePage({
                             activeMinutes={activeMinutes}
                             totalCost={totalCost}
                             isSignedIn={ready && authenticated}
+                            compact
                             onSubmit={() => {
                                 handleTradeSubmit();
                                 setTradeSheetOpen(false);
@@ -694,11 +771,13 @@ function SideButton({
     side,
     price,
     selected,
+    compact = false,
     onClick,
 }: {
     side: TradeSide;
     price: string;
     selected: boolean;
+    compact?: boolean;
     onClick: () => void;
 }) {
     const isBuy = side === "buy";
@@ -718,7 +797,7 @@ function SideButton({
             className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors active:scale-[0.98] ${tone}`}
         >
             {isBuy ? "Buy" : "Sell"}
-            <span className="font-medium tabular-nums opacity-80">{price}</span>
+            <span className={`font-medium tabular-nums opacity-80 ${compact ? "max-sm:hidden" : ""}`}>{price}</span>
         </button>
     );
 }
@@ -735,6 +814,7 @@ function TradePanel({
     activeMinutes,
     totalCost,
     isSignedIn,
+    compact = false,
     onSubmit,
 }: {
     side: TradeSide | null;
@@ -748,6 +828,7 @@ function TradePanel({
     activeMinutes: number;
     totalCost: string;
     isSignedIn: boolean;
+    compact?: boolean;
     onSubmit: () => void;
 }) {
     const isBuy = side !== "sell";
@@ -755,8 +836,8 @@ function TradePanel({
     return (
         <div>
             <div className="grid grid-cols-2 gap-3">
-                <SideButton side="buy" price={price} selected={side === "buy"} onClick={() => onSideChange("buy")} />
-                <SideButton side="sell" price={price} selected={side === "sell"} onClick={() => onSideChange("sell")} />
+                <SideButton side="buy" price={price} selected={side === "buy"} compact={compact} onClick={() => onSideChange("buy")} />
+                <SideButton side="sell" price={price} selected={side === "sell"} compact={compact} onClick={() => onSideChange("sell")} />
             </div>
 
             {side === null ? (
@@ -796,7 +877,7 @@ function TradePanel({
                             inputMode="numeric"
                             placeholder="Custom minutes"
                             aria-label="Custom minutes"
-                            value={customMinutes}
+                            value={isCustom ? customMinutes : String(selectedMinutes)}
                             // Text input (not number) so scroll/arrow keys don't change the value.
                             onChange={(e) => onCustomChange(e.target.value.replace(/\D/g, ""))}
                             className={`w-full rounded-xl border bg-[#151518] py-3.5 pl-3.5 pr-12 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] ${
