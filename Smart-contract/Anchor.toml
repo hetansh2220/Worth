@@ -6,13 +6,13 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-paid_dm_escrow = "DVy4dUwKLrqSYryhYrFtk7jwTKSsuwtprrSwqqhzRj9C"
+paid_dm_escrow = "CtsVcyeRx3bZHLBXpT6W4JCBxngiy1FiHcZksoosU3cu"
 
 [registry]
 url = "https://api.apr.dev"
 
 [provider]
-cluster = "localnet"
+cluster = "https://api.devnet.solana.com"
 wallet = "~/.config/solana/id.json"
 
 [scripts]

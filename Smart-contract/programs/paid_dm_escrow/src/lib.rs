@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
-declare_id!("DVy4dUwKLrqSYryhYrFtk7jwTKSsuwtprrSwqqhzRj9C");
+declare_id!("CtsVcyeRx3bZHLBXpT6W4JCBxngiy1FiHcZksoosU3cu");
 
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const DM_REQUEST_SEED: &[u8] = b"dm_request";
@@ -93,16 +93,14 @@ pub mod paid_dm_escrow {
             EscrowError::RequestNotPending
         );
         require!(
-            clock.unix_timestamp <= dm_request.expires_at,
+            clock.unix_timestamp < dm_request.expires_at,
             EscrowError::RequestExpired
         );
 
-        let fee_amount = dm_request
-            .amount
-            .checked_mul(dm_request.fee_bps as u64)
-            .ok_or(EscrowError::MathOverflow)?
-            .checked_div(BPS_DENOMINATOR)
-            .ok_or(EscrowError::MathOverflow)?;
+        let fee_amount = u64::try_from(
+            (dm_request.amount as u128) * (dm_request.fee_bps as u128) / (BPS_DENOMINATOR as u128),
+        )
+        .map_err(|_| EscrowError::MathOverflow)?;
         let creator_amount = dm_request
             .amount
             .checked_sub(fee_amount)
@@ -179,6 +177,12 @@ pub struct InitializeConfig<'info> {
     #[account(mut)]
     pub admin: Signer<'info>,
 
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()))]
+    pub program: Program<'info, crate::program::PaidDmEscrow>,
+
+    #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()))]
+    pub program_data: Account<'info, ProgramData>,
+
     #[account(
         init,
         payer = admin,
@@ -194,6 +198,12 @@ pub struct InitializeConfig<'info> {
 #[derive(Accounts)]
 pub struct UpdateConfig<'info> {
     pub admin: Signer<'info>,
+
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()))]
+    pub program: Program<'info, crate::program::PaidDmEscrow>,
+
+    #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()))]
+    pub program_data: Account<'info, ProgramData>,
 
     #[account(
         mut,
