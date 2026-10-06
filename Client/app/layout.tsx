@@ -4,6 +4,7 @@ import "./globals.css";
 import { QueryProvider } from "@/providers/query-provider";
 import { AppPrivyProvider } from "@/providers/privy-provider";
 import { ProfileRedirectGuard } from "@/components/auth/profile-redirect-guard";
+import { AppShell } from "@/components/layout/app-shell";
 
 export const metadata: Metadata = {
   title: "Worth",
@@ -12,14 +13,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="dark h-full antialiased">
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <AppPrivyProvider>
           <QueryProvider>
             <Suspense fallback={null}>
               <ProfileRedirectGuard />
             </Suspense>
-            {children}
+            {/* Sidebar/header shell; passes landing & onboarding routes through untouched. */}
+            <AppShell>{children}</AppShell>
           </QueryProvider>
         </AppPrivyProvider>
       </body>

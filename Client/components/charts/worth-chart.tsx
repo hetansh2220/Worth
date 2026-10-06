@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CandleData, ChartTimeframe } from "@/data/chart-data";
 
 interface WorthChartProps {
@@ -11,93 +11,171 @@ interface WorthChartProps {
     timeframe?: ChartTimeframe;
     onTimeframeChange?: (tf: ChartTimeframe) => void;
     showTimeframeSelector?: boolean;
+    ultraCompact?: boolean;
+    // Stretch the plot to the container's height (the container must get its
+    // height from the layout, e.g. via className). Text keeps its normal scale.
+    fillHeight?: boolean;
     className?: string;
+}
+
+function generateSmoothPath(points: { x: number; y: number }[]): string {
+    if (points.length === 0) return "";
+    if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+    if (points.length === 2) {
+        return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)} L ${points[1].x.toFixed(2)} ${points[1].y.toFixed(2)}`;
+    }
+
+    let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+    for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[Math.max(0, i - 1)];
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const p3 = points[Math.min(points.length - 1, i + 2)];
+
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+        d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+    }
+    return d;
+}
+
+function generateAreaPath(points: { x: number; y: number }[], bottomY: number): string {
+    if (points.length === 0) return "";
+    const linePath = generateSmoothPath(points);
+    const first = points[0];
+    const last = points[points.length - 1];
+    return `${linePath} L ${last.x.toFixed(2)} ${bottomY.toFixed(2)} L ${first.x.toFixed(2)} ${bottomY.toFixed(2)} Z`;
 }
 
 export function WorthChart({
     data,
     compact = false,
-    showVolume = !compact,
     referencePrice,
     timeframe = "1D",
     onTimeframeChange,
     showTimeframeSelector = false,
+    ultraCompact = false,
+    fillHeight = false,
     className = "",
 }: WorthChartProps) {
     const id = useId();
     const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [containerWidth, setContainerWidth] = useState(0);
+    const [containerHeight, setContainerHeight] = useState(0);
 
-    const width = 600;
-    const height = compact ? 150 : 250;
-    const chartRightMargin = compact ? 50 : 60;
-    const chartWidth = width - chartRightMargin;
+    useEffect(() => {
+        const el = containerRef.current;
+        if (!el) return;
+        const observer = new ResizeObserver(([entry]) => {
+            setContainerWidth(Math.round(entry.contentRect.width));
+            setContainerHeight(Math.round(entry.contentRect.height));
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
+    // Below 640px the chart is drawn at its real pixel size so labels, the
+    // price badge and the line stay legible instead of being scaled down.
+    // At 640px and wider it scales up from the 640-unit base as before.
+    const baseWidth = 640;
+    const baseHeight = ultraCompact ? 120 : compact ? 160 : 220;
+    const isNarrow = containerWidth > 0 && containerWidth < baseWidth;
+    const width = isNarrow ? containerWidth : baseWidth;
+    const fitsHeight = fillHeight && containerWidth > 0 && containerHeight > 0;
+    const height = fitsHeight
+        ? // Same units-per-pixel as the width, so the drawing fills the box undistorted.
+          Math.max(100, Math.round((containerHeight * width) / containerWidth))
+        : isNarrow
+          ? Math.max(
+                ultraCompact ? 100 : compact ? 130 : 170,
+                Math.round((baseHeight * width) / baseWidth)
+            )
+          : baseHeight;
+    const paddingLeft = 14;
+    const paddingRight = 62;
+    const paddingTop = 14;
+    const paddingBottom = 24;
+    const chartWidth = width - paddingLeft - paddingRight;
+    const chartHeight = height - paddingTop - paddingBottom;
+    const chartBottom = height - paddingBottom;
 
     const timeframes: ChartTimeframe[] = ["1D", "1W", "1M", "1Y"];
 
-    const { minPrice, maxPrice, maxVolume, priceRange } = useMemo(() => {
+    const { minPrice, priceRange } = useMemo(() => {
         if (!data || data.length === 0) {
-            return { minPrice: 0, maxPrice: 10, maxVolume: 100, priceRange: 10 };
+            return { minPrice: 0, maxPrice: 10, priceRange: 10 };
         }
-        let min = data[0].low;
-        let max = data[0].high;
-        let maxVol = data[0].volume;
+        let min = data[0].close;
+        let max = data[0].close;
 
         for (const c of data) {
-            if (c.low < min) min = c.low;
-            if (c.high > max) max = c.high;
-            if (c.volume > maxVol) maxVol = c.volume;
+            if (c.close < min) min = c.close;
+            if (c.close > max) max = c.close;
         }
 
-        const padding = (max - min) * 0.14 || 1;
+        if (referencePrice !== undefined && referencePrice > 0) {
+            if (referencePrice < min) min = referencePrice;
+            if (referencePrice > max) max = referencePrice;
+        }
+
+        const padding = (max - min) * 0.16 || (max > 0 ? max * 0.1 : 1);
         const paddedMin = Math.max(0, min - padding);
         const paddedMax = max + padding;
 
         return {
             minPrice: paddedMin,
             maxPrice: paddedMax,
-            maxVolume: maxVol || 1,
             priceRange: paddedMax - paddedMin || 1,
         };
-    }, [data]);
+    }, [data, referencePrice]);
 
-    const chartTop = compact ? 12 : 20;
-    const chartBottom = compact ? height - 18 : height - 26;
-    const volumeHeight = showVolume ? (compact ? 24 : 45) : 0;
-    const priceChartBottom = chartBottom - volumeHeight - (showVolume ? 8 : 0);
-    const priceChartHeight = priceChartBottom - chartTop;
+    const points = useMemo(() => {
+        if (!data || data.length === 0) return [];
+        const count = data.length;
+        return data.map((d, i) => {
+            const x = paddingLeft + (i / Math.max(1, count - 1)) * chartWidth;
+            const normalized = (d.close - minPrice) / priceRange;
+            const y = paddingTop + chartHeight - normalized * chartHeight;
+            return { x, y, data: d, index: i };
+        });
+    }, [data, minPrice, priceRange, chartWidth, chartHeight, paddingLeft, paddingTop]);
 
-    const candleCount = data.length || 1;
-    const slotWidth = chartWidth / candleCount;
-    const candleWidth = Math.max(3, Math.min(compact ? 7 : 11, slotWidth * 0.65));
-
-    const getY = (price: number) => {
-        const normalized = (price - minPrice) / priceRange;
-        return priceChartBottom - normalized * priceChartHeight;
-    };
-
-    const activeCandle = hoverIndex !== null && data[hoverIndex] ? data[hoverIndex] : null;
+    const linePath = useMemo(() => generateSmoothPath(points), [points]);
+    const areaPath = useMemo(() => generateAreaPath(points, chartBottom), [points, chartBottom]);
 
     const latestPrice = referencePrice ?? (data.length > 0 ? data[data.length - 1].close : undefined);
-    const refY = latestPrice !== undefined ? getY(latestPrice) : null;
-
-    const gridLevels = compact ? [0.25, 0.75] : [0.2, 0.5, 0.8];
+    const refY = useMemo(() => {
+        if (latestPrice === undefined) return null;
+        const normalized = (latestPrice - minPrice) / priceRange;
+        return paddingTop + chartHeight - normalized * chartHeight;
+    }, [latestPrice, minPrice, priceRange, paddingTop, chartHeight]);
 
     const labelIndices = useMemo(() => {
-        if (candleCount <= 4) return data.map((_, i) => i);
+        const count = data.length;
+        if (count <= 4) return data.map((_, i) => i);
+        if (width < 420) {
+            return [0, Math.floor(count * 0.5), count - 1];
+        }
         return [
             0,
-            Math.floor(candleCount * 0.25),
-            Math.floor(candleCount * 0.5),
-            Math.floor(candleCount * 0.75),
-            candleCount - 1,
+            Math.floor(count * 0.25),
+            Math.floor(count * 0.5),
+            Math.floor(count * 0.75),
+            count - 1,
         ];
-    }, [candleCount, data]);
+    }, [data, width]);
+
+    const activePoint = hoverIndex !== null && points[hoverIndex] ? points[hoverIndex] : null;
 
     return (
         <div className={`relative flex flex-col w-full ${className}`}>
             {showTimeframeSelector && (
                 <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center rounded-xl border border-[#24262B] bg-[#151518] p-1">
+                    <div className="flex items-center rounded-xl border border-border/50 bg-muted/40 p-1">
                         {timeframes.map((tf) => (
                             <button
                                 key={tf}
@@ -105,8 +183,8 @@ export function WorthChart({
                                 onClick={() => onTimeframeChange?.(tf)}
                                 className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
                                     timeframe === tf
-                                        ? "bg-[#24262B] text-[#F5F7FA]"
-                                        : "text-[#8B9099] hover:text-[#F5F7FA]"
+                                        ? "bg-primary text-primary-foreground font-semibold"
+                                        : "text-muted-foreground hover:text-foreground"
                                 }`}
                             >
                                 {tf}
@@ -116,49 +194,24 @@ export function WorthChart({
                 </div>
             )}
 
-            {activeCandle && !compact && (
-                <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-[#8B9099]">
-                    <span className="text-[#F5F7FA] font-medium">{activeCandle.timeLabel}</span>
-                    <span>
-                        O: <span className="text-[#F5F7FA]">${activeCandle.open.toFixed(2)}</span>
-                    </span>
-                    <span>
-                        H: <span className="text-[#F5F7FA]">${activeCandle.high.toFixed(2)}</span>
-                    </span>
-                    <span>
-                        L: <span className="text-[#F5F7FA]">${activeCandle.low.toFixed(2)}</span>
-                    </span>
-                    <span>
-                        C:{" "}
-                        <span
-                            className={
-                                activeCandle.close >= activeCandle.open
-                                    ? "text-[#22C55E] font-medium"
-                                    : "text-[#EF4444] font-medium"
-                            }
-                        >
-                            ${activeCandle.close.toFixed(2)}
-                        </span>
-                    </span>
-                    {showVolume && (
-                        <span>
-                            Vol: <span className="text-[#F5F7FA]">{activeCandle.volume.toLocaleString()}</span>
-                        </span>
-                    )}
-                </div>
-            )}
-
-            <div className="relative w-full overflow-hidden select-none">
+            <div
+                ref={containerRef}
+                className={`relative w-full min-w-0 select-none ${fillHeight ? "min-h-0 flex-1" : ""}`}
+            >
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
-                    className="w-full h-auto overflow-visible block"
+                    className={`block w-full overflow-visible ${
+                        fillHeight ? "absolute inset-0 h-full" : "h-auto"
+                    }`}
                     onMouseLeave={() => setHoverIndex(null)}
                     onMouseMove={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
                         const clientX = e.clientX - rect.left;
                         const svgX = (clientX / rect.width) * width;
-                        const index = Math.floor((svgX / chartWidth) * candleCount);
-                        if (index >= 0 && index < candleCount) {
+                        const relativeX = svgX - paddingLeft;
+                        const ratio = Math.max(0, Math.min(1, relativeX / chartWidth));
+                        const index = Math.round(ratio * (points.length - 1));
+                        if (index >= 0 && index < points.length) {
                             setHoverIndex(index);
                         } else {
                             setHoverIndex(null);
@@ -166,113 +219,77 @@ export function WorthChart({
                     }}
                 >
                     <defs>
-                        <linearGradient id={`volGreen-${id}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#22C55E" stopOpacity="0.45" />
-                            <stop offset="100%" stopColor="#22C55E" stopOpacity="0.1" />
-                        </linearGradient>
-                        <linearGradient id={`volRed-${id}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#EF4444" stopOpacity="0.45" />
-                            <stop offset="100%" stopColor="#EF4444" stopOpacity="0.1" />
+                        <linearGradient id={`worthAreaGrad-${id}`} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--primary, #79AFFF)" stopOpacity="0.22" />
+                            <stop offset="50%" stopColor="var(--primary, #79AFFF)" stopOpacity="0.08" />
+                            <stop offset="100%" stopColor="var(--primary, #79AFFF)" stopOpacity="0.00" />
                         </linearGradient>
                     </defs>
 
-                    {gridLevels.map((lvl, idx) => {
-                        const y = chartTop + lvl * priceChartHeight;
+                    {/* Horizontal Grid lines */}
+                    {[0.1, 0.5, 0.9].map((lvl, idx) => {
+                        const y = paddingTop + lvl * chartHeight;
                         return (
                             <line
                                 key={idx}
-                                x1={0}
+                                x1={paddingLeft}
                                 y1={y}
-                                x2={chartWidth}
+                                x2={paddingLeft + chartWidth}
                                 y2={y}
-                                stroke="#24262B"
+                                stroke="currentColor"
+                                className="text-border/40"
                                 strokeDasharray="3 3"
                                 strokeWidth="1"
                             />
                         );
                     })}
 
-                    {showVolume &&
-                        data.map((candle, idx) => {
-                            const x = idx * slotWidth + slotWidth / 2;
-                            const isBullish = candle.close >= candle.open;
-                            const normVol = candle.volume / maxVolume;
-                            const barH = Math.max(2, normVol * volumeHeight);
-                            const barY = chartBottom - barH;
+                    {/* Area fill */}
+                    {areaPath && (
+                        <path
+                            d={areaPath}
+                            fill={`url(#worthAreaGrad-${id})`}
+                        />
+                    )}
 
-                            return (
-                                <rect
-                                    key={`vol-${idx}`}
-                                    x={x - candleWidth / 2}
-                                    y={barY}
-                                    width={candleWidth}
-                                    height={barH}
-                                    rx="1"
-                                    fill={isBullish ? `url(#volGreen-${id})` : `url(#volRed-${id})`}
-                                />
-                            );
-                        })}
+                    {/* Smooth Line */}
+                    {linePath && (
+                        <path
+                            d={linePath}
+                            fill="none"
+                            stroke="var(--primary, #79AFFF)"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
+                    )}
 
-                    {data.map((candle, idx) => {
-                        const x = idx * slotWidth + slotWidth / 2;
-                        const isBullish = candle.close >= candle.open;
-                        const color = isBullish ? "#22C55E" : "#EF4444";
-
-                        const openY = getY(candle.open);
-                        const closeY = getY(candle.close);
-                        const highY = getY(candle.high);
-                        const lowY = getY(candle.low);
-
-                        const bodyTop = Math.min(openY, closeY);
-                        const bodyHeight = Math.max(2, Math.abs(openY - closeY));
-
-                        return (
-                            <g key={`candle-${idx}`}>
-                                <line
-                                    x1={x}
-                                    y1={highY}
-                                    x2={x}
-                                    y2={lowY}
-                                    stroke={color}
-                                    strokeWidth="1.2"
-                                />
-                                <rect
-                                    x={x - candleWidth / 2}
-                                    y={bodyTop}
-                                    width={candleWidth}
-                                    height={bodyHeight}
-                                    rx="1"
-                                    fill={color}
-                                />
-                            </g>
-                        );
-                    })}
-
-                    {refY !== null && refY >= chartTop && refY <= priceChartBottom && (
+                    {/* Reference Price Dashed Line and Badge */}
+                    {refY !== null && refY >= paddingTop - 5 && refY <= chartBottom + 5 && (
                         <g>
                             <line
-                                x1={0}
+                                x1={paddingLeft}
                                 y1={refY}
-                                x2={chartWidth + 6}
+                                x2={paddingLeft + chartWidth + 6}
                                 y2={refY}
-                                stroke="#79AFFF"
-                                strokeWidth="1.5"
+                                stroke="var(--primary, #79AFFF)"
+                                strokeWidth="1.25"
                                 strokeDasharray="4 3"
-                                strokeOpacity="0.95"
+                                strokeOpacity="0.75"
                             />
                             <rect
-                                x={width - chartRightMargin + 5}
-                                y={refY - 9}
-                                width={chartRightMargin - 7}
-                                height={18}
-                                rx="4"
-                                fill="#79AFFF"
+                                x={paddingLeft + chartWidth + 7}
+                                y={refY - 10}
+                                width={50}
+                                height={20}
+                                rx="5"
+                                fill="var(--primary, #79AFFF)"
                             />
                             <text
-                                x={width - (chartRightMargin - 7) / 2 - 2}
+                                x={paddingLeft + chartWidth + 32}
                                 y={refY + 3.5}
-                                fill="#050505"
-                                fontSize="10"
+                                fill="var(--primary-foreground, #050505)"
+                                fontSize="10.5"
                                 fontWeight="700"
                                 textAnchor="middle"
                             >
@@ -281,39 +298,87 @@ export function WorthChart({
                         </g>
                     )}
 
-                    {hoverIndex !== null && data[hoverIndex] && (
+                    {/* Active Hover crosshair & point */}
+                    {activePoint && (
                         <g pointerEvents="none">
                             <line
-                                x1={hoverIndex * slotWidth + slotWidth / 2}
-                                y1={chartTop}
-                                x2={hoverIndex * slotWidth + slotWidth / 2}
+                                x1={activePoint.x}
+                                y1={paddingTop}
+                                x2={activePoint.x}
                                 y2={chartBottom}
-                                stroke="#79AFFF"
+                                stroke="var(--primary, #79AFFF)"
                                 strokeWidth="1"
                                 strokeDasharray="3 3"
-                                strokeOpacity="0.7"
+                                strokeOpacity="0.55"
+                            />
+                            <circle
+                                cx={activePoint.x}
+                                cy={activePoint.y}
+                                r="6"
+                                fill="var(--primary, #79AFFF)"
+                                fillOpacity="0.25"
+                            />
+                            <circle
+                                cx={activePoint.x}
+                                cy={activePoint.y}
+                                r="3.5"
+                                fill="var(--primary, #79AFFF)"
+                                stroke="var(--card, #0D0D0F)"
+                                strokeWidth="1.5"
                             />
                         </g>
                     )}
 
+                    {/* X-Axis Time Labels */}
                     {labelIndices.map((idx) => {
-                        const candle = data[idx];
-                        if (!candle) return null;
-                        const x = idx * slotWidth + slotWidth / 2;
+                        const pt = points[idx];
+                        if (!pt) return null;
                         return (
                             <text
                                 key={`label-${idx}`}
-                                x={x}
-                                y={height - 4}
-                                fill="#555A63"
-                                fontSize="9"
-                                textAnchor={idx === 0 ? "start" : idx === candleCount - 1 ? "end" : "middle"}
+                                x={pt.x}
+                                y={height - 6}
+                                fill="currentColor"
+                                className="text-muted-foreground"
+                                fontSize="9.5"
+                                fontWeight="500"
+                                textAnchor={
+                                    idx === 0
+                                        ? "start"
+                                        : idx === points.length - 1
+                                          ? "end"
+                                          : "middle"
+                                }
                             >
-                                {candle.timeLabel}
+                                {pt.data.timeLabel}
                             </text>
                         );
                     })}
                 </svg>
+
+                {/* Subtle Interactive Tooltip */}
+                {activePoint && (
+                    <div
+                        className="pointer-events-none absolute z-20 flex flex-col gap-0.5 rounded-xl border border-border/60 bg-card/95 px-3 py-1.5 text-xs shadow-2xl backdrop-blur-md transition-all duration-75"
+                        style={{
+                            left: `${(activePoint.x / width) * 100}%`,
+                            top: `${(activePoint.y / height) * 100}%`,
+                            transform: `translate(${activePoint.x > width * 0.65 ? "-108%" : "12%"}, -50%)`,
+                        }}
+                    >
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                            {activePoint.data.timeLabel}
+                        </span>
+                        <div className="flex items-center gap-1 font-semibold text-foreground">
+                            <span className="text-sm text-primary">
+                                ${activePoint.data.close.toFixed(2)}
+                            </span>
+                            <span className="text-[10px] font-normal text-muted-foreground">
+                                /min
+                            </span>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

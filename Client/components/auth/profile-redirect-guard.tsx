@@ -8,8 +8,7 @@ import { ApiError } from "@/api";
 import { useCurrentUser } from "@/hooks/users/use-current-user";
 
 const CREATE_PROFILE_PATH = "/complete-profile";
-const APP_HOME_PATH = "/";
-const DASHBOARD_PATH = "/dashboard";
+const HOME_PATH = "/home";
 
 export function ProfileRedirectGuard() {
   const pathname = usePathname();
@@ -29,13 +28,16 @@ export function ProfileRedirectGuard() {
 
     if (!authenticated) {
       if (isCompleteProfilePage) {
-        router.replace(APP_HOME_PATH);
+        router.replace("/");
       }
 
       return;
     }
 
-    if (currentUserQuery.isLoading || currentUserQuery.isFetching) {
+    // isPending also covers the moment right after login when the query is
+    // still disabled (no Privy user id yet) — isLoading is false then, which
+    // used to send brand-new users to /home before the 404 came back.
+    if (currentUserQuery.isPending || currentUserQuery.isFetching) {
       return;
     }
 
@@ -44,16 +46,20 @@ export function ProfileRedirectGuard() {
       return;
     }
 
-    if (
-      hasProfile &&
-      (isCompleteProfilePage || pathname === APP_HOME_PATH)
-    ) {
-      router.replace(DASHBOARD_PATH);
+    if (hasProfile && isCompleteProfilePage) {
+      router.replace(HOME_PATH);
+      return;
+    }
+
+    // Signed-in users never see the landing page again. If the profile check
+    // failed for another reason, still leave the landing page for the app.
+    if (pathname === "/") {
+      router.replace(HOME_PATH);
     }
   }, [
     authenticated,
     currentUserQuery.isFetching,
-    currentUserQuery.isLoading,
+    currentUserQuery.isPending,
     hasProfile,
     isCompleteProfilePage,
     profileMissing,
