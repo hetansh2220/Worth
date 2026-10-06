@@ -11,6 +11,7 @@ interface WorthChartProps {
     timeframe?: ChartTimeframe;
     onTimeframeChange?: (tf: ChartTimeframe) => void;
     showTimeframeSelector?: boolean;
+    ultraCompact?: boolean;
     // Stretch the plot to the container's height (the container must get its
     // height from the layout, e.g. via className). Text keeps its normal scale.
     fillHeight?: boolean;
@@ -56,6 +57,7 @@ export function WorthChart({
     timeframe = "1D",
     onTimeframeChange,
     showTimeframeSelector = false,
+    ultraCompact = false,
     fillHeight = false,
     className = "",
 }: WorthChartProps) {
@@ -80,7 +82,7 @@ export function WorthChart({
     // price badge and the line stay legible instead of being scaled down.
     // At 640px and wider it scales up from the 640-unit base as before.
     const baseWidth = 640;
-    const baseHeight = compact ? 160 : 220;
+    const baseHeight = ultraCompact ? 120 : compact ? 160 : 220;
     const isNarrow = containerWidth > 0 && containerWidth < baseWidth;
     const width = isNarrow ? containerWidth : baseWidth;
     const fitsHeight = fillHeight && containerWidth > 0 && containerHeight > 0;
@@ -88,7 +90,10 @@ export function WorthChart({
         ? // Same units-per-pixel as the width, so the drawing fills the box undistorted.
           Math.max(100, Math.round((containerHeight * width) / containerWidth))
         : isNarrow
-          ? Math.max(compact ? 130 : 170, Math.round((baseHeight * width) / baseWidth))
+          ? Math.max(
+                ultraCompact ? 100 : compact ? 130 : 170,
+                Math.round((baseHeight * width) / baseWidth)
+            )
           : baseHeight;
     const paddingLeft = 14;
     const paddingRight = 62;

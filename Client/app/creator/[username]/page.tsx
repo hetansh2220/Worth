@@ -264,8 +264,8 @@ export default function CreatorProfilePage({
 
                 <div className="mt-6 grid grid-cols-1 gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_420px]">
                     <div className="min-w-0 space-y-6 sm:space-y-8">
-                        {/* PRICE CHART (main column, above the profile tabs) */}
-                        <section className="rounded-3xl surface-box p-4 sm:p-6">
+                        {/* PRICE CHART (mobile layout; desktop version lives above trading) */}
+                        <section className="rounded-3xl surface-box p-4 sm:p-6 lg:hidden">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
                                     <p className="text-xs text-[#8B9099]">Current price</p>
@@ -588,9 +588,9 @@ export default function CreatorProfilePage({
 
                     <div className="min-w-0">
                         <div className="space-y-5 lg:sticky lg:top-[calc(var(--shell-header-height)+1.5rem)]">
-                            <Card className="hidden min-w-0 rounded-3xl surface-box p-5 sm:p-6 lg:block">
-                                <div className="mb-5 flex items-center gap-3 border-b border-border pb-5">
-                                    <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-border bg-[#151518]">
+                            <Card className="hidden min-w-0 rounded-3xl surface-box p-3 lg:block">
+                                <div className="mb-2 flex items-center gap-3 border-b border-border pb-2">
+                                    <div className="size-9 shrink-0 overflow-hidden rounded-xl border border-border bg-[#151518]">
                                         <img src={creator.image} alt="" className="size-full object-cover" />
                                     </div>
                                     <div className="min-w-0">
@@ -602,6 +602,63 @@ export default function CreatorProfilePage({
                                         </p>
                                     </div>
                                 </div>
+
+                                <section className="mb-4 border-b border-border pb-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="text-xs text-[#8B9099]">Current price</p>
+                                            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                                <span className="text-2xl font-bold tracking-tight tabular-nums text-[#F5F7FA]">
+                                                    {creator.price}
+                                                </span>
+                                                <span className="text-xs text-[#8B9099]">/ min</span>
+                                                <span
+                                                    className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                                        isPositive
+                                                            ? "bg-[#22C55E]/10 text-[#22C55E]"
+                                                            : "bg-[#EF4444]/10 text-[#EF4444]"
+                                                    }`}
+                                                >
+                                                    {isPositive ? (
+                                                        <TrendingUp className="size-3" />
+                                                    ) : (
+                                                        <TrendingDown className="size-3" />
+                                                    )}
+                                                    {isPositive ? "+" : ""}
+                                                    {creator.change.toFixed(2)}%
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center rounded-lg border border-border bg-[#151518] p-1">
+                                            {(["1D", "1W", "1M", "1Y"] as ChartTimeframe[]).map((period) => (
+                                                <button
+                                                    key={period}
+                                                    type="button"
+                                                    onClick={() => setCreatorTimeframe(period)}
+                                                    className={`rounded-md px-2 py-1 text-[10px] font-medium transition-colors ${
+                                                        creatorTimeframe === period
+                                                            ? "bg-[#24262B] text-[#F5F7FA]"
+                                                            : "text-[#8B9099] hover:text-[#F5F7FA]"
+                                                    }`}
+                                                >
+                                                    {period}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <WorthChart
+                                        data={creatorChartData}
+                                        compact
+                                        showVolume={false}
+                                        referencePrice={numericPrice}
+                                        timeframe={creatorTimeframe}
+                                        ultraCompact
+                                        className="mt-1"
+                                    />
+                                </section>
+
                                 <TradePanel
                                     side={tradeMode}
                                     onSideChange={setTradeMode}
@@ -620,6 +677,7 @@ export default function CreatorProfilePage({
                                     activeMinutes={activeMinutes}
                                     totalCost={totalCost}
                                     isSignedIn={ready && authenticated}
+                                    compact
                                     onSubmit={handleTradeSubmit}
                                 />
                             </Card>
@@ -794,7 +852,11 @@ function SideButton({
             type="button"
             onClick={onClick}
             aria-pressed={selected}
-            className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors active:scale-[0.98] ${tone}`}
+            className={`flex items-center justify-center gap-2 font-semibold transition-colors active:scale-[0.98] ${
+                compact
+                    ? "h-10 rounded-lg text-xs"
+                    : "h-12 rounded-xl text-sm"
+            } ${tone}`}
         >
             {isBuy ? "Buy" : "Sell"}
             <span className={`font-medium tabular-nums opacity-80 ${compact ? "max-sm:hidden" : ""}`}>{price}</span>
@@ -835,7 +897,7 @@ function TradePanel({
 
     return (
         <div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid grid-cols-2 ${compact ? "gap-2" : "gap-3"}`}>
                 <SideButton side="buy" price={price} selected={side === "buy"} compact={compact} onClick={() => onSideChange("buy")} />
                 <SideButton side="sell" price={price} selected={side === "sell"} compact={compact} onClick={() => onSideChange("sell")} />
             </div>
@@ -846,12 +908,7 @@ function TradePanel({
                 </p>
             ) : (
                 <div className="animate-in fade-in slide-in-from-top-1 duration-150">
-                    <div className="mt-5 flex items-center justify-between">
-                        <p className="text-xs font-medium text-[#8B9099]">Minutes</p>
-                        <p className="text-[11px] text-[#8B9099]">{price} / min</p>
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <div className={`${compact ? "mt-3" : "mt-5"} flex flex-wrap gap-1.5`}>
                         {[15, 30, 60].map((mins) => {
                             const isSelected = !isCustom && selectedMinutes === mins;
                             return (
@@ -859,7 +916,9 @@ function TradePanel({
                                     key={mins}
                                     type="button"
                                     onClick={() => onPreset(mins)}
-                                    className={`rounded-lg px-3 py-1.5 text-[11px] font-medium tabular-nums transition-colors active:scale-95 ${
+                                    className={`rounded-lg px-3 ${
+                                        compact ? "py-1" : "py-1.5"
+                                    } text-[11px] font-medium tabular-nums transition-colors active:scale-95 ${
                                         isSelected
                                             ? "bg-[#2A2C31] text-[#F5F7FA]"
                                             : "bg-[#1C1D21] text-[#8B9099] hover:bg-[#24262B] hover:text-[#F5F7FA]"
@@ -871,7 +930,7 @@ function TradePanel({
                         })}
                     </div>
 
-                    <div className="relative mt-3">
+                    <div className={`${compact ? "mt-2" : "mt-3"} relative`}>
                         <input
                             type="text"
                             inputMode="numeric"
@@ -880,7 +939,9 @@ function TradePanel({
                             value={isCustom ? customMinutes : String(selectedMinutes)}
                             // Text input (not number) so scroll/arrow keys don't change the value.
                             onChange={(e) => onCustomChange(e.target.value.replace(/\D/g, ""))}
-                            className={`w-full rounded-xl border bg-[#151518] py-3.5 pl-3.5 pr-12 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] ${
+                            className={`w-full rounded-xl border bg-[#151518] ${
+                                compact ? "py-2.5" : "py-3.5"
+                            } pl-3.5 pr-12 text-xs text-[#F5F7FA] outline-none transition-all placeholder:text-[#555A63] ${
                                 isCustom ? "border-primary ring-1 ring-primary/30" : "border-border focus:border-primary/50"
                             }`}
                         />
@@ -889,7 +950,7 @@ function TradePanel({
                         </span>
                     </div>
 
-                    <div className="mt-5 space-y-2 rounded-2xl border border-border bg-[#151518] p-4 text-xs text-[#8B9099]">
+                    <div className={`${compact ? "mt-3 p-3" : "mt-5 p-4"} space-y-2 rounded-2xl border border-border bg-[#151518] text-xs text-[#8B9099]`}>
                         <div className="flex items-center justify-between">
                             <span>Total minutes</span>
                             <span className="font-medium tabular-nums text-[#F5F7FA]">{activeMinutes} min</span>
@@ -905,7 +966,7 @@ function TradePanel({
                         type="button"
                         onClick={onSubmit}
                         disabled={isSignedIn && activeMinutes <= 0}
-                        className={`mt-5 h-11 w-full gap-2 ${
+                        className={`${compact ? "mt-3 h-10" : "mt-5 h-11"} w-full gap-2 ${
                             isBuy
                                 ? ""
                                 : "border-[#B91C1C] border-t-[#B91C1C] bg-[#EF4444] text-white hover:bg-[#DC2626] active:bg-[#B91C1C]"
