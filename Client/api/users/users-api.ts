@@ -51,6 +51,20 @@ export const usersApi = {
   },
 
   updateUser(input: UpdateUserInput, token: string) {
+    if (input.avatar instanceof File) {
+      const formData = new FormData();
+      if (input.username) formData.set("username", input.username);
+      if (input.bio) formData.set("bio", input.bio);
+      if (input.category !== undefined) formData.set("category", input.category);
+      formData.set("avatar", input.avatar);
+
+      return apiFetch<UserResponse>("/users/me", {
+        method: "PATCH",
+        body: formData,
+        token,
+      });
+    }
+
     return apiFetch<UserResponse>("/users/me", {
       method: "PATCH",
       body: input,

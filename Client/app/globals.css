@@ -114,57 +114,125 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary-0: #f5faff;
-  --primary-100: #e7f3ff;
-  --primary-200: #cfe7ff;
-  --primary-300: #b7dbff;
-  --primary-400: #9fcfff;
-  --primary-500: #87bfff;
-  --primary-600: #6fa7e6;
+  --background: #050505;
+  --foreground: #f5f7fa;
+  --card: #0d0d0f;
+  --card-foreground: #f5f7fa;
+  --popover: #0d0d0f;
+  --popover-foreground: #f5f7fa;
+  --primary-0: #f3f8ff;
+  --primary-100: #e4efff;
+  --primary-200: #c9dfff;
+  --primary-300: #adcfff;
+  --primary-400: #93bfff;
+  --primary-500: #79afff;
+  --primary-600: #689eee;
   --primary-700: #588fcc;
   --primary-800: #4177b3;
   --primary-900: #2b5f99;
   --primary: var(--primary-500);
-  --primary-foreground: oklch(0.145 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --primary-foreground: #050505;
+  --secondary: #151518;
+  --secondary-foreground: #f5f7fa;
+  --muted: #151518;
+  --muted-foreground: #8b9099;
+  --accent: #1a1a20;
+  --accent-foreground: #f5f7fa;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: #24262b;
+  --input: #24262b;
   --ring: var(--primary-500);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar: #0d0d0f;
+  --sidebar-foreground: #f5f7fa;
   --sidebar-primary: var(--primary-500);
-  --sidebar-primary-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-primary-foreground: #050505;
+  --sidebar-accent: #151518;
+  --sidebar-accent-foreground: #f5f7fa;
+  --sidebar-border: #24262b;
+  --sidebar-ring: var(--primary-500);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+
+  @media (min-width: 640px) {
+    .trade-sheet-content {
+      inset: 50% auto auto 50% !important;
+      width: min(556px, calc(100vw - 2rem)) !important;
+      max-height: min(720px, calc(100dvh - 3rem)) !important;
+      transform: translate(-50%, -50%) !important;
+      animation: trade-dialog-in 180ms ease-out;
+    }
+
+    .trade-sheet-content[data-ending-style] {
+      animation: trade-dialog-out 150ms ease-in;
+    }
+  }
+
+  @keyframes trade-dialog-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, calc(-50% + 12px)) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+
+  @keyframes trade-dialog-out {
+    from {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translate(-50%, calc(-50% + 12px)) scale(0.98);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .trade-sheet-content {
+      animation: none;
+    }
+  }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
+    /* Always reserve the scrollbar's space so the content width is the same on every
+       page, whether or not it scrolls. Without this, width-driven layouts (like the
+       Explore grid's auto-fill columns) can render differently depending on which page
+       you navigated from. */
+    scrollbar-gutter: stable;
   }
+}
+
+/* Box surface for content panels: a fill lifted slightly above the card colour,
+   an even soft-light ring all the way round (a touch brighter on top), and a soft
+   drop shadow. The fill is painted on the padding box and the ring on the border
+   box, so the 1px transparent border shows only the ring. Hover border-color
+   utilities still work, painting over it. */
+@utility surface-box {
+  --surface-fill: color-mix(in oklab, var(--card), white 4%);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--surface-fill), var(--surface-fill)) padding-box,
+    linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--card), white 16%) 0%,
+        color-mix(in oklab, var(--card), white 10%) 100%
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.03),
+    0 12px 32px -12px rgb(0 0 0 / 0.6);
 }
