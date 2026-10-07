@@ -2,7 +2,6 @@
 
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
 import {
     BadgeCheck,
@@ -43,7 +42,6 @@ export default function CreatorProfilePage({
     params: Promise<{ username: string }>;
 }) {
     const resolvedParams = use(params);
-    const router = useRouter();
     const { ready, authenticated, login } = usePrivy();
 
     const creator = getCreatorByUsername(resolvedParams.username);
@@ -127,6 +125,13 @@ export default function CreatorProfilePage({
         ? parseInt(customMinutes, 10) || 0
         : selectedMinutes;
     const totalCost = (numericPrice * activeMinutes).toFixed(2);
+
+    const creatorChartData = getMockHistoricalData(
+        `creator_${creator.username}`,
+        creatorTimeframe,
+        numericPrice,
+        creator.change
+    );
 
     const handleRequireAuth = (actionCallback?: () => void) => {
         if (!ready) return;

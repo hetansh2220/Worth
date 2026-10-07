@@ -4,6 +4,7 @@ import "./globals.css";
 import { QueryProvider } from "@/providers/query-provider";
 import { AppPrivyProvider } from "@/providers/privy-provider";
 import { ProfileRedirectGuard } from "@/components/auth/profile-redirect-guard";
+import { PrivyTokenDebugger } from "@/components/auth/privy-token-debugger";
 import { AppShell } from "@/components/layout/app-shell";
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <QueryProvider>
             <Suspense fallback={null}>
               <ProfileRedirectGuard />
+              <PrivyTokenDebugger />
             </Suspense>
             {/* Sidebar/header shell; passes landing & onboarding routes through untouched. */}
             <AppShell>{children}</AppShell>
