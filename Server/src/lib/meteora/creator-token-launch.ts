@@ -31,6 +31,10 @@ type LaunchCreatorTokenParams = {
   metadataUri?: string;
 };
 
+export type PrepareCreatorTokenLaunchParams = LaunchCreatorTokenParams & {
+  payer: PublicKey;
+};
+
 function getConnection() {
   return new Connection(
     process.env.SOLANA_RPC_URL ?? DEFAULT_DEVNET_RPC_URL,
@@ -112,6 +116,43 @@ function getCurveConfig() {
     initialMarketCap: 20,
     migrationMarketCap: 600,
   });
+}
+
+export async function prepareCreatorTokenLaunch({
+  name, symbol, description, imageUrl, metadataUri, payer,
+}: PrepareCreatorTokenLaunchParams) {
+  const connection = getConnection();
+  const client = new DynamicBondingCurveClient(connection, "confirmed");
+  const config = Keypair.generate();
+  const baseMint = Keypair.generate();
+  const finalMetadata = metadataUri
+    ? { imageUri: imageUrl, metadataUri }
+    : await createTokenMetadataUri({ name, symbol, description, imageUrl });
+
+  const createConfigTx = await client.partner.createConfig({
+    config: config.publicKey,
+    feeClaimer: payer,
+    leftoverReceiver: payer,
+    payer,
+    quoteMint: WSOL,
+    ...getCurveConfig(),
+  });
+  createConfigTx.partialSign(config);
+
+  const createPoolTx = await client.creator.createPool({
+    name, symbol, uri: finalMetadata.metadataUri, payer,
+    poolCreator: payer, config: config.publicKey, baseMint: baseMint.publicKey,
+  });
+  createPoolTx.partialSign(baseMint);
+
+  return {
+    network: "devnet" as const,
+    mintAddress: baseMint.publicKey.toBase58(),
+    configAddress: config.publicKey.toBase58(),
+    metadataUri: finalMetadata.metadataUri,
+    createConfigTransaction: createConfigTx.serialize({ requireAllSignatures: false }).toString("base64"),
+    createPoolTransaction: createPoolTx.serialize({ requireAllSignatures: false }).toString("base64"),
+  };
 }
 
 async function waitForPool(

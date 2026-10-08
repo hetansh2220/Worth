@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { desc, eq, lt } from "drizzle-orm";
 
 import { db } from "../db";
+import { cloudinary } from "../lib/cloudinary";
 import { uploadAvatarFile } from "../lib/upload-avatar";
 import { createUserSchema, updateUserSchema, users } from "../db/schema";
 import type { AppEnv } from "../types/app";
@@ -60,6 +61,8 @@ export async function createUser(c: Context<AppEnv>) {
     );
   }
 
+  let uploadedAvatar: Awaited<ReturnType<typeof uploadAvatarFile>> | null = null;
+
   try {
     const privyUserId = c.get("privyUserId");
     const walletAddress = c.get("walletAddress");
@@ -99,7 +102,7 @@ export async function createUser(c: Context<AppEnv>) {
       );
     }
 
-    const uploadedAvatar = await uploadAvatarFile(avatar);
+    uploadedAvatar = await uploadAvatarFile(avatar);
 
     const [newUser] = await db
       .insert(users)
@@ -122,6 +125,17 @@ export async function createUser(c: Context<AppEnv>) {
     );
   } catch (error) {
     console.error("Create user error:", error);
+
+    if (uploadedAvatar?.public_id) {
+      try {
+        await cloudinary.uploader.destroy(uploadedAvatar.public_id, {
+          resource_type: "image",
+          invalidate: true,
+        });
+      } catch (cleanupError) {
+        console.error("Avatar cleanup error:", cleanupError);
+      }
+    }
 
     if (getErrorCode(error) === "23505") {
       return c.json(
