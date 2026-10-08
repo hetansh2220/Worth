@@ -25,6 +25,7 @@ export type ChatSocketData = {
 };
 
 const incomingMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ping") }),
   z.object({
     type: z.literal("message"),
     content: messageContentSchema,
@@ -186,6 +187,11 @@ export const chatWebSocket = {
           ws,
           parsedMessage.error.issues[0]?.message ?? "Invalid message"
         );
+        return;
+      }
+
+      if (parsedMessage.data.type === "ping") {
+        ws.send(JSON.stringify({ type: "pong" }));
         return;
       }
 
