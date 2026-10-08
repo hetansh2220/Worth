@@ -6,14 +6,22 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-paid_dm_escrow = "CtsVcyeRx3bZHLBXpT6W4JCBxngiy1FiHcZksoosU3cu"
+worth = "FBYUHStkYfQ9i9ZwVVFB6yXN2iQUGbnQ5aFoxYbYWLCz"
 
 [registry]
 url = "https://api.apr.dev"
 
 [provider]
-cluster = "https://api.devnet.solana.com"
+cluster = "localnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
-test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\""
+test = "yarn test:integration"
+
+[test]
+upgradeable = true
+
+[test.validator]
+bind_address = "127.0.0.1"
+rpc_port = 18999
+faucet_port = 19900

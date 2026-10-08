@@ -1,62 +1,86 @@
 import * as anchor from "@coral-xyz/anchor";
-import { Buffer } from "buffer";
-import process from "node:process";
-import type { PaidDmEscrow } from "../target/types/paid_dm_escrow";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+import { Connection, Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 
-async function main() {
-  const provider = anchor.AnchorProvider.env();
-  anchor.setProvider(provider);
+const rpcUrl = process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com";
+const programId = new PublicKey(
+  process.env.WORTH_PROGRAM_ID ?? "FBYUHStkYfQ9i9ZwVVFB6yXN2iQUGbnQ5aFoxYbYWLCz",
+);
+const authorityPath =
+  process.env.UPGRADE_AUTHORITY_KEYPAIR ??
+  resolve(homedir(), ".config/solana/id.json");
+const adminAddress = process.env.ADMIN_PUBLIC_KEY;
+const configuredIdlPath = process.env.WORTH_IDL_PATH ?? "target/idl/worth.json";
+const idlPath = resolve(
+  configuredIdlPath
+    .replace(/^\$PWD(?=\/)/, process.cwd())
+    .replace(/^\$HOME(?=\/)/, homedir())
+    .replace(/^~(?=\/)/, homedir()),
+);
 
-  const program = anchor.workspace.paidDmEscrow as anchor.Program<PaidDmEscrow>;
-  const feeWalletValue = process.env.CONFIG_FEE_WALLET;
-  const feeBpsValue = process.env.CONFIG_FEE_BPS;
-
-  if (!feeWalletValue || !feeBpsValue) {
-    throw new Error("Set CONFIG_FEE_WALLET and CONFIG_FEE_BPS before running.");
-  }
-
-  const feeWallet = new anchor.web3.PublicKey(feeWalletValue);
-  const feeBps = Number(feeBpsValue);
-  if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 1_000) {
-    throw new Error("CONFIG_FEE_BPS must be an integer from 0 to 1000.");
-  }
-
-  const [config] = anchor.web3.PublicKey.findProgramAddressSync(
-    [Buffer.from("config")],
-    program.programId,
+if (!adminAddress) {
+  throw new Error(
+    "BACKEND_ADMIN_PUBLIC_KEY is required. Set it to the public key of the separate backend admin wallet.",
   );
-  const upgradeableLoaderProgramId = new anchor.web3.PublicKey(
-    "BPFLoaderUpgradeab1e11111111111111111111111",
-  );
-  const [programData] = anchor.web3.PublicKey.findProgramAddressSync(
-    [program.programId.toBuffer()],
-    upgradeableLoaderProgramId,
-  );
-
-  const existingConfig = await program.account.escrowConfig.fetchNullable(config);
-  if (existingConfig) {
-    throw new Error(`Config is already initialized at ${config.toBase58()}.`);
-  }
-
-  const signature = await program.methods
-    .initializeConfig(feeWallet, feeBps)
-    .accounts({
-      admin: provider.wallet.publicKey,
-      program: program.programId,
-      programData,
-      config,
-      systemProgram: anchor.web3.SystemProgram.programId,
-    })
-    .rpc();
-
-  console.log("Config initialized.");
-  console.log("Config PDA:", config.toBase58());
-  console.log("Fee wallet:", feeWallet.toBase58());
-  console.log("Fee basis points:", feeBps);
-  console.log("Transaction:", signature);
 }
 
-main().catch((error: unknown) => {
-  console.error("Failed to initialize config:", error);
+const expandedAuthorityPath = authorityPath
+  .replace(/^\$HOME(?=\/)/, homedir())
+  .replace(/^~(?=\/)/, homedir());
+const authority = Keypair.fromSecretKey(
+  Uint8Array.from(JSON.parse(readFileSync(resolve(expandedAuthorityPath), "utf8"))),
+);
+const admin = new PublicKey(adminAddress);
+const idl = JSON.parse(readFileSync(idlPath, "utf8")) as anchor.Idl;
+const connection = new Connection(rpcUrl, "confirmed");
+const provider = new anchor.AnchorProvider(
+  connection,
+  new anchor.Wallet(authority),
+  { commitment: "confirmed" },
+);
+const program = new anchor.Program(idl, provider);
+const [config] = PublicKey.findProgramAddressSync(
+  [Buffer.from("config")],
+  programId,
+);
+const programData = PublicKey.findProgramAddressSync(
+  [programId.toBuffer()],
+  new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"),
+)[0];
+
+async function main() {
+  const existing = await connection.getAccountInfo(config);
+  if (existing) {
+    console.log(`Config already initialized: ${config.toBase58()}`);
+    return;
+  }
+
+const instruction = await program.methods
+  .initializeConfig(admin)
+  .accountsStrict({
+    config,
+    authority: authority.publicKey,
+    program: programId,
+    programData,
+    systemProgram: anchor.web3.SystemProgram.programId,
+  })
+  .instruction();
+
+const signature = await sendAndConfirmTransaction(
+  connection,
+  new Transaction().add(instruction),
+  [authority],
+  { commitment: "confirmed" },
+);
+
+  console.log(`Config initialized: ${config.toBase58()}`);
+  console.log(`Admin: ${admin.toBase58()}`);
+  console.log(`Signature: ${signature}`);
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });
