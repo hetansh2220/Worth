@@ -9,7 +9,7 @@ const creatorImages = [
   "https://pbs.twimg.com/profile_images/1984256809427955712/H9T9bSeV_400x400.jpg",
   "https://pbs.twimg.com/profile_images/1773988714462461952/woSArAj4_400x400.jpg",
   "https://pbs.twimg.com/profile_images/1744808919518822400/tYvudcDg_400x400.jpg",
-  "https://pbs.twimg.com/profile_images/1984019963955527680/EHTsBrCQ_400x400.jpg",
+  "https://pbs.twimg.com/profile_images/2106143915510571008/gWX90Hvt_400x400.jpg",
   "https://pbs.twimg.com/profile_images/1975912876243095552/YlVLO4Oz_400x400.jpg",
   "https://pbs.twimg.com/profile_images/2063909240755159040/tDvFMTN-_400x400.jpg",
 ];
