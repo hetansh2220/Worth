@@ -17,11 +17,24 @@ import {
   buildCurveWithMarketCap,
   deriveDbcPoolAddress,
 } from "@meteora-ag/dynamic-bonding-curve-sdk";
+import bs58 from "bs58";
+import BN from "bn.js";
 
 import { createTokenMetadataUri } from "../pinata";
 
 const DEFAULT_DEVNET_RPC_URL = "https://api.devnet.solana.com";
-const WSOL = new PublicKey("So11111111111111111111111111111111111111112");
+export const USDC_DEVNET = new PublicKey(
+  "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+);
+
+function getInitialPoolLiquidity() {
+  const amount = process.env.INITIAL_POOL_LIQUIDITY_USDC ?? "1";
+  const parsed = Number(amount);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error("INITIAL_POOL_LIQUIDITY_USDC must be a positive number");
+  }
+  return new BN(Math.round(parsed * 1_000_000));
+}
 
 type LaunchCreatorTokenParams = {
   name: string;
@@ -43,6 +56,18 @@ function getConnection() {
 }
 
 async function getLaunchWallet() {
+  const privateKey = process.env.WORTH_ADMIN_PRIVATE_KEY?.trim();
+  if (privateKey) {
+    try {
+      const secret = privateKey.startsWith("[")
+        ? Uint8Array.from(JSON.parse(privateKey) as number[])
+        : bs58.decode(privateKey);
+      return Keypair.fromSecretKey(secret);
+    } catch {
+      throw new Error("WORTH_ADMIN_PRIVATE_KEY is not a valid base58 or JSON-array secret key");
+    }
+  }
+
   const walletPath =
     process.env.TOKEN_LAUNCH_WALLET_PATH ??
     process.env.DEVNET_WALLET_PATH ??
@@ -52,7 +77,7 @@ async function getLaunchWallet() {
   const exists = await walletFile.exists();
 
   if (!exists) {
-    throw new Error(`Token launch wallet not found: ${walletPath}`);
+    throw new Error("Token launch wallet is not configured. Set WORTH_ADMIN_PRIVATE_KEY or TOKEN_LAUNCH_WALLET_PATH");
   }
 
   const walletSecret = await walletFile.json();
@@ -67,7 +92,8 @@ function getCurveConfig() {
       tokenBaseDecimal: TokenDecimal.SIX,
       tokenQuoteDecimal: TokenDecimal.NINE,
       tokenAuthorityOption: TokenAuthorityOption.Immutable,
-      totalTokenSupply: 1_000_000_000,
+      // Meteora uses this value as the displayed total token supply.
+      totalTokenSupply: 100_000,
       leftover: 0,
     },
 
@@ -113,8 +139,8 @@ function getCurveConfig() {
     },
 
     activationType: ActivationType.Timestamp,
-    initialMarketCap: 20,
-    migrationMarketCap: 600,
+    initialMarketCap: 1,
+    migrationMarketCap: 5,
   });
 }
 
@@ -134,14 +160,22 @@ export async function prepareCreatorTokenLaunch({
     feeClaimer: payer,
     leftoverReceiver: payer,
     payer,
-    quoteMint: WSOL,
+    quoteMint: USDC_DEVNET,
     ...getCurveConfig(),
   });
   createConfigTx.partialSign(config);
 
-  const createPoolTx = await client.creator.createPool({
-    name, symbol, uri: finalMetadata.metadataUri, payer,
-    poolCreator: payer, config: config.publicKey, baseMint: baseMint.publicKey,
+  const createPoolTx = await client.creator.createPoolWithFirstBuy({
+    createPoolParam: {
+      name, symbol, uri: finalMetadata.metadataUri, payer,
+      poolCreator: payer, config: config.publicKey, baseMint: baseMint.publicKey,
+    },
+    firstBuyParam: {
+      buyer: payer,
+      buyAmount: getInitialPoolLiquidity(),
+      minimumAmountOut: new BN(1),
+      referralTokenAccount: null,
+    },
   });
   createPoolTx.partialSign(baseMint);
 
@@ -203,7 +237,7 @@ export async function launchCreatorTokenDevnet({
     feeClaimer: wallet.publicKey,
     leftoverReceiver: wallet.publicKey,
     payer: wallet.publicKey,
-    quoteMint: WSOL,
+    quoteMint: USDC_DEVNET,
     ...curveConfig,
   });
 
@@ -216,14 +250,22 @@ export async function launchCreatorTokenDevnet({
     }
   );
 
-  const createPoolTx = await client.creator.createPool({
-    name,
-    symbol,
-    uri: finalMetadata.metadataUri,
-    payer: wallet.publicKey,
-    poolCreator: wallet.publicKey,
-    config: config.publicKey,
-    baseMint: baseMint.publicKey,
+  const createPoolTx = await client.creator.createPoolWithFirstBuy({
+    createPoolParam: {
+      name,
+      symbol,
+      uri: finalMetadata.metadataUri,
+      payer: wallet.publicKey,
+      poolCreator: wallet.publicKey,
+      config: config.publicKey,
+      baseMint: baseMint.publicKey,
+    },
+    firstBuyParam: {
+      buyer: wallet.publicKey,
+      buyAmount: getInitialPoolLiquidity(),
+      minimumAmountOut: new BN(1),
+      referralTokenAccount: null,
+    },
   });
 
   const poolSignature = await sendAndConfirmTransaction(
@@ -236,7 +278,7 @@ export async function launchCreatorTokenDevnet({
   );
 
   const poolAddress = deriveDbcPoolAddress(
-    WSOL,
+    USDC_DEVNET,
     baseMint.publicKey,
     config.publicKey
   );

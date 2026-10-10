@@ -15,6 +15,9 @@ export function PrivyProvider({ children }: { children: ReactNode }) {
       appId={appId}
       config={{
         loginMethods: ["email", "google"],
+        embeddedWallets: {
+          solana: { createOnLogin: "users-without-wallets" },
+        },
         appearance: { theme: "dark", accentColor: "#79AFFF" },
       }}
     >

@@ -51,13 +51,19 @@ const marketWithUserFields = {
   id: markets.id,
   marketType: markets.marketType,
   paymentType: markets.paymentType,
+  accessRule: markets.accessRule,
+  priceAmount: markets.priceAmount,
   createdAt: markets.createdAt,
   updatedAt: markets.updatedAt,
   user: {
     id: users.id,
     username: users.username,
+    displayName: users.displayName,
     avatar: users.avatar,
     bio: users.bio,
+    token: users.token,
+    xConnected: users.xConnected,
+    xUsername: users.xUsername,
   },
 };
 
@@ -109,6 +115,9 @@ export async function createMarket(c: Context<AppEnv>) {
     );
   }
 
+  const accessRule = parsedBody.data.accessRule ??
+    (parsedBody.data.marketType === "group" ? "holders" : "fixed");
+
   try {
     const user = await getCurrentUser(privyUserId);
 
@@ -142,6 +151,8 @@ export async function createMarket(c: Context<AppEnv>) {
       userId: user.id,
       marketType: parsedBody.data.marketType,
       paymentType: parsedBody.data.paymentType,
+      accessRule,
+      priceAmount: accessRule === "holders" ? null : parsedBody.data.priceAmount?.toString(),
     });
 
     const market = await getMarketByUserAndType(
@@ -389,6 +400,9 @@ export async function updateMarket(c: Context<AppEnv>) {
     );
   }
 
+  const accessRule = parsedBody.data.accessRule ??
+    (parsedBody.data.marketType === "group" ? "holders" : "fixed");
+
   try {
     const user = await getCurrentUser(privyUserId);
 
@@ -406,6 +420,8 @@ export async function updateMarket(c: Context<AppEnv>) {
       .update(markets)
       .set({
         paymentType: parsedBody.data.paymentType,
+        accessRule,
+        priceAmount: accessRule === "holders" ? null : parsedBody.data.priceAmount?.toString() ?? null,
         updatedAt: new Date(),
       })
       .where(

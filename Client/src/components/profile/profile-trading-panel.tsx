@@ -1,20 +1,30 @@
 "use client";
 
 import { useId, useState } from "react";
+import { usePrivy } from "@privy-io/react-auth";
+import { useSignTransaction } from "@privy-io/react-auth/solana";
+import { useSolanaWallets } from "@privy-io/react-auth/solana";
+import { Connection, Transaction } from "@solana/web3.js";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { prepareSwap, submitSwap } from "@/api/trading";
 
 export function ProfileTradingPanel({
+  username,
   minutePrice = 0.12,
 }: {
+  username: string;
   minutePrice?: number;
 }) {
   const [side, setSide] = useState("buy");
   const [unit, setUnit] = useState("minutes");
   const [amount, setAmount] = useState("1");
-  const [walletNotice, setWalletNotice] = useState(false);
+  const [walletNotice, setWalletNotice] = useState("");
+  const { getAccessToken } = usePrivy();
+  const { wallets, ready: walletsReady } = useSolanaWallets();
+  const { signTransaction } = useSignTransaction();
   const inputId = useId();
   const numericAmount = Number(amount);
   const valid =
@@ -94,13 +104,73 @@ export function ProfileTradingPanel({
         <div className="space-y-2">
           <Button
             className="h-11 w-full text-base"
-            onClick={() => setWalletNotice(true)}
+            onClick={async () => {
+              try {
+                const token = await getAccessToken();
+                if (!token)
+                  throw new Error("Please connect your wallet first.");
+                console.log("Trade auth ready", { hasAccessToken: true, username, side });
+                const inputBaseUnits = Math.round(
+                  numericAmount * 1_000_000,
+                ).toString();
+                const prepared = await prepareSwap(token, {
+                  creatorUsername: username,
+                  side: side as "buy" | "sell",
+                  amountIn: inputBaseUnits,
+                  minimumAmountOut: "1",
+                });
+                console.log("Prepared swap:", prepared);
+                const transaction = Transaction.from(
+                  Buffer.from(prepared.transaction, "base64"),
+                );
+                const solanaWallet = wallets.find(
+                  () => true,
+                );
+                if (!walletsReady || !solanaWallet) {
+                  throw new Error("Privy Solana wallet is not ready. Please log in again.");
+                }
+                console.log("Trade wallet check", {
+                  privyWallet: solanaWallet.address,
+                  transactionFeePayer: transaction.feePayer?.toBase58(),
+                  recentBlockhash: transaction.recentBlockhash,
+                  instructionCount: transaction.instructions.length,
+                  walletReady: walletsReady,
+                });
+                if (transaction.feePayer?.toBase58() !== solanaWallet.address) {
+                  throw new Error("Transaction payer does not match the active Privy wallet.");
+                }
+                const signed = await signTransaction({
+                  transaction,
+                  connection: new Connection(
+                    process.env.NEXT_PUBLIC_SOLANA_RPC_URL ??
+                      "https://api.devnet.solana.com",
+                    "confirmed",
+                  ),
+                  address: solanaWallet.address,
+                });
+                console.log("Trade signed", { signer: solanaWallet.address });
+                const submitted = await submitSwap(
+                  token,
+                  Buffer.from(signed.serialize()).toString("base64"),
+                );
+                console.log("Trade submitted", submitted);
+                setWalletNotice(
+                  `Trade confirmed: ${submitted.signature.slice(0, 8)}…`,
+                );
+              } catch (cause) {
+                setWalletNotice(
+                  cause instanceof Error
+                    ? cause.message
+                    : "Could not prepare trade.",
+                );
+              }
+            }}
           >
             Confirm
           </Button>
           {walletNotice && (
             <p role="status" className="text-sm text-muted-foreground">
-              Wallet connection is not available yet.
+              {walletNotice}
             </p>
           )}
         </div>

@@ -4,6 +4,7 @@ import {
   timestamp,
   uuid,
   varchar,
+  boolean,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -21,6 +22,12 @@ export const users = pgTable("users", {
 
   displayName: varchar("display_name", { length: 60 }).notNull(),
 
+  xConnected: boolean("x_connected"),
+
+  xUserId: text("x_user_id"),
+
+  xUsername: varchar("x_username", { length: 100 }),
+
   walletAddress: text("wallet_address").notNull().unique(),
 
   avatar: text("avatar").notNull(),
@@ -28,6 +35,10 @@ export const users = pgTable("users", {
   bio: text("bio").notNull().default(""),
 
   token: text("token").default(""),
+
+  poolAddress: text("pool_address"),
+
+  configAddress: text("config_address"),
 
   createdAt: timestamp("created_at", {
     withTimezone: true,

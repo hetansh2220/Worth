@@ -6,8 +6,17 @@ import { db } from "../db";
 import { users } from "../db/schema";
 import { launchCreatorTokenDevnet } from "../lib/meteora/creator-token-launch";
 import { prepareCreatorTokenLaunch } from "../lib/meteora/creator-token-launch";
-import { PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey, SendTransactionError, Transaction } from "@solana/web3.js";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAssociatedTokenAddressSync,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
+import { BN } from "@coral-xyz/anchor";
+import { DynamicBondingCurveClient } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import type { AppEnv } from "../types/app";
+import { USDC_DEVNET } from "../lib/meteora/creator-token-launch";
 
 const creatorTokenLaunchSchema = z.object({
   name: z.string().trim().min(3).max(32).optional(),
@@ -27,6 +36,109 @@ const confirmCreatorTokenSchema = z.object({
   createConfigSignature: z.string().trim().min(32),
   createPoolSignature: z.string().trim().min(32),
 });
+const prepareSwapSchema = z.object({
+  creatorUsername: z.string().trim().min(1).max(20),
+  side: z.enum(["buy", "sell"]),
+  amountIn: z.string().regex(/^\d+$/),
+  minimumAmountOut: z.string().regex(/^\d+$/),
+});
+const submitSwapSchema = z.object({ signedTransaction: z.string().min(20) });
+
+export async function submitCreatorTokenSwap(c: Context<AppEnv>) {
+  const parsed = submitSwapSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ success: false, message: "Invalid signed transaction" }, 400);
+  const connection = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+  try {
+    const rawTransaction = Buffer.from(parsed.data.signedTransaction, "base64");
+    const transaction = Transaction.from(rawTransaction);
+    const feePayer = transaction.feePayer?.toBase58() ?? "missing";
+    const balance = feePayer === "missing" ? null : await connection.getBalance(new PublicKey(feePayer), "confirmed");
+    console.log("Swap submit diagnostics", {
+      rpc: process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com",
+      feePayer,
+      balanceLamports: balance,
+      balanceSol: balance === null ? null : balance / 1_000_000_000,
+      recentBlockhash: transaction.recentBlockhash,
+      signatures: transaction.signatures.map((item) => ({
+        publicKey: item.publicKey.toBase58(),
+        signed: Boolean(item.signature),
+      })),
+    });
+    const signature = await connection.sendRawTransaction(rawTransaction, { skipPreflight: false, maxRetries: 3 });
+    await connection.confirmTransaction(signature, "confirmed");
+    return c.json({ success: true, signature }, 200);
+  } catch (error) {
+    console.error("Submit creator token swap error:", error);
+    let simulationLogs: string[] | undefined;
+    if (error instanceof SendTransactionError) {
+      simulationLogs = await error.getLogs(connection).catch(() => undefined);
+      console.error("Swap simulation logs:", simulationLogs);
+    }
+    return c.json({
+      success: false,
+      message: error instanceof Error ? error.message : "Failed to submit swap",
+      ...(simulationLogs ? { logs: simulationLogs } : {}),
+    }, 500);
+  }
+}
+
+export async function prepareCreatorTokenSwap(c: Context<AppEnv>) {
+  const parsed = prepareSwapSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ success: false, message: "Invalid swap request" }, 400);
+  try {
+    const [creator] = await db.select().from(users).where(eq(users.username, parsed.data.creatorUsername)).limit(1);
+    const currentUser = await getCurrentUser(c.get("privyUserId"));
+    const walletAddress = c.get("walletAddress");
+    if (!currentUser) return c.json({ success: false, message: "Create your user profile first" }, 404);
+    if (!walletAddress) return c.json({ success: false, message: "Your Solana wallet is not ready" }, 400);
+    if (!creator?.poolAddress || !creator.token) return c.json({ success: false, message: "Creator trading pool is unavailable" }, 404);
+    const owner = new PublicKey(walletAddress);
+    const connection = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+    const client = new DynamicBondingCurveClient(connection, "confirmed");
+    const poolAddress = new PublicKey(creator.poolAddress);
+    const poolState = await client.state.getPool(poolAddress);
+    if (!poolState || poolState.poolState.quoteReserve.toString() === "0") {
+      return c.json({
+        success: false,
+        message: "This creator pool has no USDC liquidity. Create a new pool with initial liquidity before trading.",
+      }, 409);
+    }
+    console.log("Swap prepare diagnostics", {
+      walletAddress,
+      creatorUsername: parsed.data.creatorUsername,
+      poolAddress: poolAddress.toBase58(),
+      baseMint: poolState.poolState.baseMint.toBase58(),
+      quoteReserve: poolState.poolState.quoteReserve.toString(),
+      hasSwap: poolState.poolState.hasSwap,
+      side: parsed.data.side,
+      amountIn: parsed.data.amountIn,
+    });
+    const transaction = await client.pool.swap({
+      owner,
+      payer: owner,
+      pool: poolAddress,
+      amountIn: new BN(parsed.data.amountIn),
+      minimumAmountOut: new BN(parsed.data.minimumAmountOut),
+      swapBaseForQuote: parsed.data.side === "sell",
+      referralTokenAccount: null,
+    });
+    const { blockhash } = await connection.getLatestBlockhash("confirmed");
+    transaction.feePayer = owner;
+    transaction.recentBlockhash = blockhash;
+    const creatorTokenMint = new PublicKey(creator.token);
+    const creatorTokenAta = getAssociatedTokenAddressSync(creatorTokenMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+    const usdcAta = getAssociatedTokenAddressSync(USDC_DEVNET, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+    const ataInstructions = [
+      createAssociatedTokenAccountIdempotentInstruction(owner, creatorTokenAta, owner, creatorTokenMint, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID),
+      createAssociatedTokenAccountIdempotentInstruction(owner, usdcAta, owner, USDC_DEVNET, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID),
+    ];
+    transaction.instructions = [...ataInstructions, ...transaction.instructions];
+    return c.json({ success: true, transaction: transaction.serialize({ requireAllSignatures: false }).toString("base64"), side: parsed.data.side }, 200);
+  } catch (error) {
+    console.error("Prepare creator token swap error:", error);
+    return c.json({ success: false, message: error instanceof Error ? error.message : "Failed to prepare swap" }, 500);
+  }
+}
 
 export async function prepareMyCreatorToken(c: Context<AppEnv>) {
   const body = await c.req.json().catch(() => ({}));
@@ -41,7 +153,7 @@ export async function prepareMyCreatorToken(c: Context<AppEnv>) {
     if (user.token) return c.json({ success: true, message: "Creator token already launched", token: user.token }, 200);
 
     const name = parsedBody.data.name ?? user.username;
-    const symbol = parsedBody.data.symbol?.toUpperCase() ?? getDefaultSymbol(user.username);
+    const symbol = parsedBody.data.symbol?.toUpperCase() ?? getDefaultSymbol(user.displayName, user.username);
     const description = parsedBody.data.description ?? (user.bio || `${user.username} creator token on Worth`);
     const launch = await prepareCreatorTokenLaunch({
       name,
@@ -93,8 +205,9 @@ export async function confirmMyCreatorToken(c: Context<AppEnv>) {
   }
 }
 
-function getDefaultSymbol(username: string) {
-  const clean = username.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+function getDefaultSymbol(displayName: string, username: string) {
+  const firstName = displayName.trim().split(/\s+/)[0] || username;
+  const clean = firstName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
   return (clean || "WORTH").slice(0, 10);
 }
 
@@ -186,7 +299,7 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
 
     const name = parsedBody.data.name ?? user.username;
     const symbol =
-      parsedBody.data.symbol?.toUpperCase() ?? getDefaultSymbol(user.username);
+      parsedBody.data.symbol?.toUpperCase() ?? getDefaultSymbol(user.displayName, user.username);
     const description =
       parsedBody.data.description ??
       (user.bio || `${user.username} creator token on Worth`);
@@ -204,6 +317,8 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
       .update(users)
       .set({
         token: launchedToken.mintAddress,
+        poolAddress: launchedToken.poolAddress,
+        configAddress: launchedToken.configAddress,
         updatedAt: new Date(),
       })
       .where(eq(users.id, user.id));
@@ -245,7 +360,7 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
     return c.json(
       {
         success: false,
-        message: "Failed to launch creator token",
+        message: error instanceof Error ? error.message : "Failed to launch creator token",
       },
       500
     );

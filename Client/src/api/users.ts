@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api-client";
 
-export type PublicUser = { id: string; username: string; displayName: string; avatar: string; bio: string; createdAt: string };
+export type PublicUser = { id: string; username: string; displayName: string; xConnected: boolean | null; xUsername: string | null; avatar: string; bio: string; createdAt: string };
 export type User = PublicUser & { privyUserId: string; walletAddress: string; token?: string | null; updatedAt?: string };
 type UserResponse = { success: true; user: User };
 type UsersResponse = { success: true; users: PublicUser[]; nextCursor: string | null };

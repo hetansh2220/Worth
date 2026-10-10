@@ -30,17 +30,26 @@ export async function generateMetadata({
 
 export default async function ProfilePage({ params }: ProfilePageProps) {
   const username = await getUsername(params);
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+  const response = await fetch(`${apiUrl}/users/${encodeURIComponent(username)}`, { cache: "no-store" }).catch(() => null);
+  const result = response?.ok ? await response.json().catch(() => null) : null;
+  const profile = result?.user;
+  const marketsResponse = await fetch(`${apiUrl}/markets?limit=100`, { cache: "no-store" }).catch(() => null);
+  const marketsResult = marketsResponse?.ok ? await marketsResponse.json().catch(() => null) : null;
+  const profileMarkets = (marketsResult?.markets ?? []).filter((market: { user?: { username?: string } }) => market.user?.username === username);
+  const dmMarket = profileMarkets.find((market: { marketType: string }) => market.marketType === "dm");
+  const groupMarket = profileMarkets.find((market: { marketType: string }) => market.marketType === "group");
 
   return (
     <main className="w-full p-4 sm:p-6">
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          <ProfileHeader username={username} />
+          <ProfileHeader username={username} name={profile?.displayName ?? username} imageSrc={profile?.avatar} bio={profile?.bio} contractAddress={profile?.token ?? undefined} xUsername={profile?.xConnected ? profile.xUsername ?? undefined : undefined} />
           <ProfileTradingChart />
-          <ProfileOverview username={username} />
+          <ProfileOverview username={username} messagePrice={Number(dmMarket?.priceAmount ?? 0)} requiredMinutes={Number(groupMarket?.priceAmount ?? 0)} />
         </div>
         <div className="min-w-0 space-y-6">
-          <ProfileTradingPanel />
+          <ProfileTradingPanel username={username} />
           <ProfileReviews />
         </div>
       </div>
