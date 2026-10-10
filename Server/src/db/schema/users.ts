@@ -19,6 +19,8 @@ export const users = pgTable("users", {
     .notNull()
     .unique(),
 
+  displayName: varchar("display_name", { length: 60 }).notNull(),
+
   walletAddress: text("wallet_address").notNull().unique(),
 
   avatar: text("avatar").notNull(),
@@ -52,21 +54,25 @@ const bioSchema = z.string().trim().min(1).max(160);
 export const createUserSchema = createInsertSchema(users)
   .pick({
     username: true,
+    displayName: true,
     bio: true,
   })
   .extend({
     username: usernameSchema,
+    displayName: z.string().trim().min(1).max(60),
     bio: bioSchema,
   });
 
 export const updateUserSchema = createInsertSchema(users)
   .pick({
     username: true,
+    displayName: true,
     avatar: true,
     bio: true,
   })
   .extend({
     username: usernameSchema.optional(),
+    displayName: z.string().trim().min(1).max(60).optional(),
     avatar: z.string().url().optional(),
     bio: bioSchema.optional(),
   });

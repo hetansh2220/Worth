@@ -34,10 +34,12 @@ export async function createUser(c: Context<AppEnv>) {
   }
 
   const username = formData.get("username");
+    const displayName = formData.get("displayName");
   const bio = formData.get("bio");
   const avatar = formData.get("avatar");
   const parsedBody = createUserSchema.safeParse({
     username: typeof username === "string" ? username : "",
+    displayName: typeof displayName === "string" ? displayName : "",
     bio: typeof bio === "string" ? bio : "",
   });
 
@@ -67,6 +69,7 @@ export async function createUser(c: Context<AppEnv>) {
     const privyUserId = c.get("privyUserId");
     const walletAddress = c.get("walletAddress");
     const cleanUsername = parsedBody.data.username.trim().toLowerCase();
+    const cleanDisplayName = parsedBody.data.displayName.trim();
     const cleanBio = parsedBody.data.bio.trim();
 
     const [existingUser] = await db
@@ -109,6 +112,7 @@ export async function createUser(c: Context<AppEnv>) {
       .values({
         privyUserId,
         username: cleanUsername,
+        displayName: cleanDisplayName,
         walletAddress,
         avatar: uploadedAvatar.secure_url,
         bio: cleanBio,
@@ -295,6 +299,7 @@ export async function getUsers(c: Context<AppEnv>) {
   const publicUserFields = {
     id: users.id,
     username: users.username,
+    displayName: users.displayName,
     avatar: users.avatar,
     bio: users.bio,
     createdAt: users.createdAt,
@@ -357,11 +362,14 @@ export async function updateUser(c: Context<AppEnv>) {
   }
 
   const cleanUsername = parsedBody.data.username?.trim().toLowerCase();
+  const cleanDisplayName = parsedBody.data.displayName?.trim();
   const updateValues: Partial<typeof users.$inferInsert> = {};
 
   if (cleanUsername) {
     updateValues.username = cleanUsername;
   }
+
+  if (cleanDisplayName) updateValues.displayName = cleanDisplayName;
 
   if (parsedBody.data.avatar) {
     updateValues.avatar = parsedBody.data.avatar;

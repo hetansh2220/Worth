@@ -1,119 +1,89 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { PencilSimpleIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-
-const initialProfile = {
-  name: "Sophie Bennett",
-  username: "sophiebennett",
-  bio: "Product Designer who focuses on simplicity & usability.",
-  image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop",
-};
+import { useCreateUser, useCurrentUser, useUpdateUser } from "@/hooks/users";
 
 export function ProfileForm({ mode = "edit" }: { mode?: "edit" | "create" }) {
+  const router = useRouter();
   const isCreate = mode === "create";
-  const startingProfile = isCreate ? { name: "", username: "", bio: "", image: "" } : initialProfile;
-  const [saved, setSaved] = useState(startingProfile);
-  const [profile, setProfile] = useState(startingProfile);
-  const [status, setStatus] = useState("");
-  const [photoError, setPhotoError] = useState("");
+  const { user } = useCurrentUser();
+  const createUser = useCreateUser();
+  const updateUser = useUpdateUser();
   const fileRef = useRef<HTMLInputElement>(null);
-  const photoRequest = useRef(0);
-  const [photoLoading, setPhotoLoading] = useState(false);
-  const dirty = JSON.stringify(profile) !== JSON.stringify(saved);
+  const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
+  const [bio, setBio] = useState("");
+  const [avatar, setAvatar] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
 
-  function update(field: keyof typeof profile, value: string) {
-    setProfile((previous) => ({ ...previous, [field]: value }));
-    setStatus("");
-  }
+  useEffect(() => {
+    if (user && !isCreate) {
+      setDisplayName(user.displayName);
+      setUsername(user.username);
+      setBio(user.bio);
+      setAvatar(user.avatar);
+    }
+  }, [isCreate, user]);
 
-  async function selectPhoto(file?: File) {
+  function selectPhoto(file?: File) {
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setPhotoError("Choose a JPG, PNG, or WebP image under 5 MB.");
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+      setError("Choose an image under 5 MB.");
       return;
     }
-    const request = ++photoRequest.current;
-    setPhotoError("");
-    setPhotoLoading(true);
+    setError("");
+    setAvatarFile(file);
+    setAvatar(URL.createObjectURL(file));
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    const cleanDisplayName = displayName.trim();
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanBio = bio.trim();
+    if (!cleanDisplayName || cleanDisplayName.length > 60) {
+      setError("Display name must be between 1 and 60 characters.");
+      return;
+    }
+    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
+      setError("Username must be 3–20 letters, numbers, or underscores.");
+      return;
+    }
+    if (!cleanBio || cleanBio.length > 160) {
+      setError("Bio must be between 1 and 160 characters.");
+      return;
+    }
     try {
-      const image = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("Image could not be read"));
-        reader.readAsDataURL(file);
-      });
-      if (request === photoRequest.current) update("image", image);
-    } catch {
-      if (request === photoRequest.current) setPhotoError("Could not read this image. Please try another.");
-    } finally {
-      if (request === photoRequest.current) setPhotoLoading(false);
+      if (isCreate) {
+        if (!avatarFile) { setError("Profile photo is required."); return; }
+        await createUser.mutateAsync({ displayName: cleanDisplayName, username: cleanUsername, bio: cleanBio, avatar: avatarFile });
+        router.replace("/dashboard");
+      } else {
+        await updateUser.mutateAsync({ displayName: cleanDisplayName, username: cleanUsername, bio: cleanBio });
+        window.dispatchEvent(new Event("worth:user-updated"));
+        router.refresh();
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save profile.");
     }
   }
 
-  return (
-    <main className="w-full p-4 pt-8 sm:p-6 sm:pt-12">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <header className="space-y-2">
-          <h1 className="text-[32px] font-medium tracking-tight">{isCreate ? "Create profile" : "Edit profile"}</h1>
-          <p className="text-sm text-muted-foreground">{isCreate ? "Set up your photo and public profile details." : "Manage your photo and public profile details."}</p>
-        </header>
-        <Card className="bg-transparent ring-0">
-          <CardContent>
-            <form className="space-y-6" onSubmit={(event) => {
-              event.preventDefault();
-              if (["dashboard", "earnings", "chats", "settings", "create-profile"].includes(profile.username.toLowerCase())) {
-                setStatus("This username is reserved. Please choose another.");
-                return;
-              }
-              setSaved({ ...profile, name: profile.name.trim(), username: profile.username.trim() });
-              setProfile((previous) => ({ ...previous, name: previous.name.trim(), username: previous.username.trim() }));
-              setStatus(isCreate ? "Profile draft saved in this session. Account creation is not connected yet." : "Saved in this session. Account syncing is not connected yet.");
-            }}>
-              <div className="flex flex-col items-center gap-2">
-                <div className="relative shrink-0">
-                <Avatar className="size-24 after:rounded-full">
-                  <AvatarImage src={profile.image} alt="Profile photo" />
-                  <AvatarFallback className="text-2xl">{profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("") || "?"}</AvatarFallback>
-                </Avatar>
-                <Button type="button" size="icon" className="absolute bottom-0 right-0 size-6 ring-2 ring-background" disabled={photoLoading} aria-label={photoLoading ? "Loading photo" : "Edit profile photo"} onClick={() => fileRef.current?.click()}>
-                  <PencilSimpleIcon className="size-3" aria-hidden="true" />
-                </Button>
-                </div>
-                <div className="space-y-2">
-                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload profile photo" onChange={(event) => { void selectPhoto(event.target.files?.[0]); event.target.value = ""; }} />
-                  {photoError && <p role="alert" className="text-xs text-destructive">{photoError}</p>}
-                </div>
-              </div>
-              <div className="grid gap-5">
-                <div className="grid gap-2">
-                  <label htmlFor="profile-name" className="text-sm">Display name</label>
-                  <Input id="profile-name" value={profile.name} onChange={(event) => update("name", event.target.value)} required maxLength={60} pattern=".*\S.*" autoComplete="name" />
-                </div>
-                <div className="grid gap-2">
-                  <label htmlFor="profile-username" className="text-sm">Username</label>
-                  <Input id="profile-username" value={profile.username} onChange={(event) => update("username", event.target.value)} required minLength={1} maxLength={30} pattern="[a-zA-Z0-9_][a-zA-Z0-9_.\-]{0,29}" title="Use letters, numbers, underscores, dots, or hyphens." autoComplete="username" spellCheck={false} aria-describedby="username-help" />
-                  <p id="username-help" className="break-all text-xs text-muted-foreground">worth.fun/{profile.username || "username"}</p>
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <label htmlFor="profile-bio" className="text-sm">Bio</label>
-                <Textarea id="profile-bio" value={profile.bio} onChange={(event) => update("bio", event.target.value)} maxLength={300} className="min-h-28 resize-y" placeholder="Tell people about yourself" aria-describedby="bio-count" />
-                <p id="bio-count" className="text-right text-xs text-muted-foreground">{profile.bio.length} / 300</p>
-              </div>
-              <div className="flex flex-wrap justify-end gap-3">
-                <Button type="submit" className="h-11 text-base" disabled={!dirty || photoLoading}>{isCreate ? "Create profile" : "Save changes"}</Button>
-              </div>
-              {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </main>
-  );
+  const pending = createUser.isPending || updateUser.isPending;
+  return <main className="w-full p-4 pt-8 sm:p-6 sm:pt-12"><div className="mx-auto max-w-3xl space-y-6">
+    <header className="space-y-2"><h1 className="text-[32px] font-medium tracking-tight">{isCreate ? "Create profile" : "Edit profile"}</h1><p className="text-sm text-muted-foreground">{isCreate ? "Set up your public profile details." : "Manage your public profile details."}</p></header>
+    <Card className="bg-transparent ring-0"><CardContent><form className="space-y-6" onSubmit={submit}>
+      <div className="flex flex-col items-center gap-2"><div className="relative"><Avatar className="size-24"><AvatarImage src={avatar} alt="Profile photo" /><AvatarFallback className="text-2xl">{displayName.slice(0, 2).toUpperCase() || "?"}</AvatarFallback></Avatar><Button type="button" size="icon" className="absolute bottom-0 right-0 size-6" onClick={() => fileRef.current?.click()} aria-label="Upload profile photo"><PencilSimpleIcon className="size-3" /></Button></div><input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { selectPhoto(event.target.files?.[0]); event.target.value = ""; }} /></div>
+      <div className="grid gap-5"><div className="grid gap-2"><label htmlFor="profile-display-name" className="text-sm">Display name</label><Input id="profile-display-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required maxLength={60} autoComplete="name" /></div><div className="grid gap-2"><label htmlFor="profile-username" className="text-sm">Username</label><Input id="profile-username" value={username} onChange={(event) => setUsername(event.target.value)} required maxLength={20} autoComplete="username" spellCheck={false} /><p className="text-xs text-muted-foreground">worth.fun/{username || "username"}</p></div><div className="grid gap-2"><label htmlFor="profile-bio" className="text-sm">Bio</label><Textarea id="profile-bio" value={bio} onChange={(event) => setBio(event.target.value)} required maxLength={160} className="min-h-24 resize-y" placeholder="Tell people about yourself" /><p className="text-right text-xs text-muted-foreground">{bio.length} / 160</p></div></div>
+      <div className="flex justify-end"><Button type="submit" className="h-11 text-base" disabled={pending}>{pending ? "Saving…" : isCreate ? "Create profile" : "Save changes"}</Button></div>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </form></CardContent></Card>
+  </div></main>;
 }
