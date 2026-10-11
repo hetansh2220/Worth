@@ -191,15 +191,38 @@ export async function prepareCreatorTokenLaunch({
 
 async function waitForPool(
   client: DynamicBondingCurveClient,
-  poolAddress: PublicKey,
+  baseMint: PublicKey,
+  derivedPoolAddress: PublicKey,
   retries = 10
 ) {
   for (let attempt = 1; attempt <= retries; attempt++) {
-    const pool = await client.state.getPool(poolAddress);
+    // Do not decode the derived address directly while the create transaction
+    // is still propagating. The SDK's getPool() fallback decoder throws an
+    // Anchor discriminator error when the account is not a VirtualPool yet.
+    // Looking up by the newly-created base mint is the supported, safer path.
+    try {
+      const pool = await client.state.getPoolByBaseMint(baseMint);
 
-    if (pool) {
-      return pool;
+      if (pool) {
+        return {
+          address: pool.publicKey,
+          account: pool.account,
+        };
+      }
+    } catch (error) {
+      console.warn("Meteora pool lookup by base mint failed", {
+        attempt,
+        baseMint: baseMint.toBase58(),
+        derivedPoolAddress: derivedPoolAddress.toBase58(),
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
+
+    console.log("Waiting for Meteora pool", {
+      attempt,
+      baseMint: baseMint.toBase58(),
+      derivedPoolAddress: derivedPoolAddress.toBase58(),
+    });
 
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
@@ -282,10 +305,13 @@ export async function launchCreatorTokenDevnet({
     baseMint.publicKey,
     config.publicKey
   );
-  const pool = await waitForPool(client, poolAddress);
+  const pool = await waitForPool(client, baseMint.publicKey, poolAddress);
 
   if (!pool) {
-    throw new Error(`Pool not found: ${poolAddress.toBase58()}`);
+    throw new Error(
+      `Meteora pool not found for base mint ${baseMint.publicKey.toBase58()} ` +
+        `(derived address: ${poolAddress.toBase58()}, pool transaction: ${poolSignature})`
+    );
   }
 
   return {
@@ -296,7 +322,7 @@ export async function launchCreatorTokenDevnet({
     imageUri: finalMetadata.imageUri,
     metadataUri: finalMetadata.metadataUri,
     mintAddress: baseMint.publicKey.toBase58(),
-    poolAddress: poolAddress.toBase58(),
+    poolAddress: pool.address.toBase58(),
     configAddress: config.publicKey.toBase58(),
     configSignature,
     poolSignature,

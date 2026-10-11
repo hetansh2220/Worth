@@ -17,6 +17,7 @@ import { BN } from "@coral-xyz/anchor";
 import { DynamicBondingCurveClient } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import type { AppEnv } from "../types/app";
 import { USDC_DEVNET } from "../lib/meteora/creator-token-launch";
+import { ensurePrivateGroupForCreator } from "./chats.controller";
 
 const creatorTokenLaunchSchema = z.object({
   name: z.string().trim().min(3).max(32).optional(),
@@ -56,21 +57,57 @@ function tokenBalanceAtAddress(
   return balance ? BigInt(balance.uiTokenAmount.amount) : null;
 }
 
+async function resolveCreatorPool(
+  client: DynamicBondingCurveClient,
+  creator: { id: string; token: string | null; poolAddress: string | null },
+) {
+  if (!creator.token) return null;
+
+  // Always resolve from the mint first. A stale poolAddress can still point
+  // to a valid DBC pool for a different token, and Meteora would then reject
+  // the swap with "Pool not found" or build the wrong accounts.
+  try {
+    const discovered = await client.state.getPoolByBaseMint(new PublicKey(creator.token));
+    if (discovered) {
+      const address = discovered.publicKey;
+      if (address.toBase58() !== creator.poolAddress) {
+        await db
+          .update(users)
+          .set({ poolAddress: address.toBase58(), updatedAt: new Date() })
+          .where(eq(users.id, creator.id));
+      }
+
+      return { address, pool: discovered.account };
+    }
+  } catch (error) {
+    console.warn("Creator pool lookup by base mint failed", {
+      creatorId: creator.id,
+      token: creator.token,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  // Do not fall back to an unverified stored address: using a valid pool for
+  // another mint would be worse than returning a clear unavailable response.
+  return null;
+}
+
 export async function getCreatorTokenChart(c: Context<AppEnv>) {
   const username = c.req.param("username");
   if (!username) return c.json({ success: false, message: "Username is required" }, 400);
 
   try {
     const [creator] = await db.select().from(users).where(eq(users.username, username)).limit(1);
-    if (!creator?.poolAddress || !creator.token) {
+    if (!creator?.token) {
       return c.json({ success: false, message: "Creator trading pool is unavailable" }, 404);
     }
 
     const range = chartRangeSchema.parse(c.req.query("range"));
     const connection = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
     const client = new DynamicBondingCurveClient(connection, "confirmed");
-    const pool = await client.state.getPool(new PublicKey(creator.poolAddress));
-    if (!pool) return c.json({ success: false, message: "Creator pool was not found" }, 404);
+    const resolvedPool = await resolveCreatorPool(client, creator);
+    if (!resolvedPool) return c.json({ success: false, message: "Creator pool was not found on-chain" }, 404);
+    const { address: poolAddress, pool } = resolvedPool;
 
     const baseReserve = Number(pool.poolState.baseReserve.toString());
     const quoteReserve = Number(pool.poolState.quoteReserve.toString());
@@ -84,7 +121,7 @@ export async function getCreatorTokenChart(c: Context<AppEnv>) {
 
     const rangeDays = range === "1d" ? 1 : range === "7d" ? 7 : 30;
     const cutoff = Math.floor(Date.now() / 1000) - rangeDays * 24 * 60 * 60;
-    const signatures = await connection.getSignaturesForAddress(new PublicKey(creator.poolAddress), { limit: 500 }, "confirmed");
+    const signatures = await connection.getSignaturesForAddress(poolAddress, { limit: 500 }, "confirmed");
     const historicalSignatures = signatures
       .filter((item) => item.blockTime !== null && item.blockTime !== undefined && item.blockTime >= cutoff)
       .map((item) => item.signature);
@@ -113,7 +150,7 @@ export async function getCreatorTokenChart(c: Context<AppEnv>) {
       success: true,
       username: creator.username,
       token: creator.token,
-      poolAddress: creator.poolAddress,
+      poolAddress: poolAddress.toBase58(),
       price,
       timestamp: Date.now(),
       range,
@@ -172,13 +209,19 @@ export async function prepareCreatorTokenSwap(c: Context<AppEnv>) {
     const walletAddress = c.get("walletAddress");
     if (!currentUser) return c.json({ success: false, message: "Create your user profile first" }, 404);
     if (!walletAddress) return c.json({ success: false, message: "Your Solana wallet is not ready" }, 400);
-    if (!creator?.poolAddress || !creator.token) return c.json({ success: false, message: "Creator trading pool is unavailable" }, 404);
+    if (!creator?.token) return c.json({ success: false, message: "Creator trading pool is unavailable" }, 404);
     const owner = new PublicKey(walletAddress);
     const connection = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
     const client = new DynamicBondingCurveClient(connection, "confirmed");
-    const poolAddress = new PublicKey(creator.poolAddress);
-    const poolState = await client.state.getPool(poolAddress);
-    if (!poolState || poolState.poolState.quoteReserve.toString() === "0") {
+    const resolvedPool = await resolveCreatorPool(client, creator);
+    if (!resolvedPool) {
+      return c.json({
+        success: false,
+        message: "Creator pool was not found on-chain. Relaunch the creator token pool.",
+      }, 404);
+    }
+    const { address: poolAddress, pool: poolState } = resolvedPool;
+    if (poolState.poolState.quoteReserve.toString() === "0") {
       return c.json({
         success: false,
         message: "This creator pool has no USDC liquidity. Create a new pool with initial liquidity before trading.",
@@ -304,6 +347,7 @@ export async function confirmMyCreatorToken(c: Context<AppEnv>) {
     }
 
     const [updatedUser] = await db.update(users).set({ token: mint.toBase58(), updatedAt: new Date() }).where(eq(users.id, user.id)).returning();
+    await ensurePrivateGroupForCreator(user.id);
     return c.json({ success: true, message: "Creator token confirmed", token: updatedUser?.token }, 200);
   } catch (error) {
     console.error("Confirm creator token launch error:", error);
@@ -393,14 +437,33 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
     }
 
     if (user.token) {
-      return c.json(
-        {
-          success: true,
-          message: "Creator token already launched",
-          token: user.token,
-        },
-        200
+      // Keep healthy launches idempotent, but recover records from launches
+      // where the token was saved before the DBC pool was initialized.
+      const connection = new Connection(
+        process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com",
+        "confirmed",
       );
+      const client = new DynamicBondingCurveClient(connection, "confirmed");
+      const existingPool = await resolveCreatorPool(client, user);
+
+      if (existingPool) {
+        await ensurePrivateGroupForCreator(user.id);
+        return c.json(
+          {
+            success: true,
+            message: "Creator token already launched",
+            token: user.token,
+            poolAddress: existingPool.address.toBase58(),
+          },
+          200
+        );
+      }
+
+      console.warn("Replacing creator token with missing on-chain pool", {
+        userId: user.id,
+        previousToken: user.token,
+        previousPoolAddress: user.poolAddress,
+      });
     }
 
     const name = parsedBody.data.name ?? user.username;
@@ -428,6 +491,11 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
         updatedAt: new Date(),
       })
       .where(eq(users.id, user.id));
+
+    // The one-step launch endpoint must create the token-gated group too.
+    // The creator is inserted as the first member by the helper, so they do
+    // not need to buy or hold their own token to see their group.
+    await ensurePrivateGroupForCreator(user.id);
 
     return c.json(
       {

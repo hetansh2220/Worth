@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api-client";
 
 export type ChatMember = {
-  user: { id: string; username: string; avatar: string; bio: string };
+  user: { id: string; username: string; displayName: string; avatar: string; bio: string };
   joinedAt: string;
   lastReadAt: string | null;
 };
@@ -16,6 +16,7 @@ export type Chat = {
   unreadCount?: number;
   lastReadAt?: string | null;
   members: ChatMember[];
+  name?: string;
 };
 
 export type ServerChatMessage = {
@@ -47,4 +48,8 @@ export function sendChatMessage(token: string, chatId: string, content: string) 
     { method: "POST", body: JSON.stringify({ content }) },
     token,
   );
+}
+
+export function joinPrivateGroup(token: string, input: { creatorId: string }) {
+  return apiFetch<{ success: true; chat: Chat }>("/chats/private-group/join", { method: "POST", body: JSON.stringify(input) }, token);
 }

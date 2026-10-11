@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CurrencyDollarIcon, UserIcon, ClockIcon, EyeIcon, ShareIcon, StarIcon } from "@phosphor-icons/react/dist/ssr";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { ReferralLink } from "@/components/earnings/referral-link";
+import type { EarningsData } from "@/api/earnings";
 
 function AnalyticsCard({ icon, value, label, detail, action }: {
   icon?: ReactNode;
@@ -27,30 +28,31 @@ function AnalyticsCard({ icon, value, label, detail, action }: {
   );
 }
 
-const activity = [
-  { label: "Total trading volume (24h)", value: "$0.00" },
-  { label: "Total minute volume (24h)", value: "0 min" },
-  { label: "DMs", value: "0" },
-];
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function EarningsAnalytics() {
+export function EarningsAnalytics({ data }: { data: EarningsData }) {
+  const activity = [
+    { label: "Total trading volume (24h)", value: currency.format(data.totalTradingVolume) },
+    { label: "Total minute volume (24h)", value: `${data.totalMinuteVolume} min` },
+    { label: "Completed DMs", value: String(data.dmCount) },
+  ];
   return (
     <section aria-labelledby="analytics-heading" className="space-y-6">
       <h2 id="analytics-heading" className="font-heading text-[32px] font-medium tracking-[-1px]">Analytics</h2>
       <section aria-labelledby="time-market-heading" className="space-y-3">
         <h3 id="time-market-heading" className="text-base font-medium">Your time market</h3>
         <div className="grid gap-4 sm:grid-cols-3">
-          <AnalyticsCard icon={<CurrencyDollarIcon size={24} />} value="$0.17" detail="0.00%" label="Your minute price" />
-          <AnalyticsCard icon={<UserIcon size={24} />} value="0" label="Total holders" />
-          <AnalyticsCard icon={<ClockIcon size={24} />} value="$0.00" label="Market cap" />
+          <AnalyticsCard icon={<CurrencyDollarIcon size={24} />} value={currency.format(data.tokenPrice)} label="Creator token price" />
+          <AnalyticsCard icon={<UserIcon size={24} />} value={String(data.holderCount)} label="Top holders found" />
+          <AnalyticsCard icon={<ClockIcon size={24} />} value={currency.format(data.marketCap)} label="Market cap" />
         </div>
       </section>
       <section aria-labelledby="profile-analytics-heading" className="space-y-3">
         <h3 id="profile-analytics-heading" className="text-base font-medium">Your profile</h3>
         <div className="grid gap-4 sm:grid-cols-3">
-          <AnalyticsCard icon={<EyeIcon size={24} />} value="0" label="Profile views" />
-          <AnalyticsCard icon={<ShareIcon size={24} />} value="0" label="Referrals" action={<ReferralLink />} />
-          <AnalyticsCard icon={<StarIcon size={24} />} value={<><StarIcon size={20} weight="fill" aria-hidden="true" />5</>} label="Rating · 0 reviews" />
+          <AnalyticsCard icon={<EyeIcon size={24} />} value={String(data.profileViews)} label="Profile views" />
+          <AnalyticsCard icon={<ShareIcon size={24} />} value={String(data.referrals)} label="Referrals" action={<ReferralLink />} />
+          <AnalyticsCard icon={<StarIcon size={24} />} value={<><StarIcon size={20} weight="fill" aria-hidden="true" />{data.averageRating ? data.averageRating.toFixed(1) : "—"}</>} label={`Rating · ${data.reviewCount} reviews`} />
         </div>
       </section>
       <section aria-labelledby="activity-heading" className="space-y-3">

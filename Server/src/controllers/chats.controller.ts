@@ -11,6 +11,7 @@ import type { AppEnv } from "../types/app";
 const userFields = {
   id: users.id,
   username: users.username,
+  displayName: users.displayName,
   avatar: users.avatar,
   bio: users.bio,
 };
@@ -28,6 +29,7 @@ type ChatMember = {
   user: {
     id: string;
     username: string;
+    displayName: string;
     avatar: string;
     bio: string;
   };
@@ -239,6 +241,12 @@ async function createPrivateGroupChat(creatorId: string) {
     .onConflictDoNothing();
 
   return newChat.id;
+}
+
+export async function ensurePrivateGroupForCreator(creatorId: string) {
+  const groupMarket = await getGroupMarketByCreatorId(creatorId);
+  if (!groupMarket || groupMarket.paymentType !== "token") return null;
+  return getOrCreatePrivateGroupChatId(creatorId);
 }
 
 async function getOrCreatePrivateGroupChatId(creatorId: string) {
@@ -527,7 +535,8 @@ export async function getOrCreateMyPrivateGroup(c: Context<AppEnv>) {
       );
     }
 
-    const chatId = await getOrCreatePrivateGroupChatId(currentUser.id);
+    const chatId = await ensurePrivateGroupForCreator(currentUser.id);
+    if (!chatId) return c.json({ success: false, message: "Private group is not configured" }, 404);
     const chat = await getChatWithMembers(chatId);
 
     return c.json(
@@ -681,6 +690,13 @@ export async function getMyChats(c: Context<AppEnv>) {
       );
     }
 
+    // Repair groups for creators whose token was launched before the group
+    // creation hook existed. This also makes the creator appear in their own
+    // private group without requiring them to hold their token.
+    if (currentUser.token) {
+      await ensurePrivateGroupForCreator(currentUser.id);
+    }
+
     const chatRows = await db
       .select({
         ...chatFields,
@@ -691,12 +707,24 @@ export async function getMyChats(c: Context<AppEnv>) {
       .where(eq(chatMembers.userId, currentUser.id))
       .orderBy(desc(chats.updatedAt));
 
-    const chatIds = chatRows.map((chat) => chat.id);
+    const expiredGroupIds = (await Promise.all(chatRows.map(async (chat) => {
+      if (chat.type !== "GROUP" || !chat.creatorId || chat.creatorId === currentUser.id) return null;
+      const [creator] = await db.select({ token: users.token }).from(users).where(eq(users.id, chat.creatorId)).limit(1);
+      const hasToken = Boolean(creator?.token) && await walletHoldsToken({ walletAddress: currentUser.walletAddress, mintAddress: creator?.token ?? "" });
+      return hasToken ? null : chat.id;
+    }))).filter((chatId): chatId is string => Boolean(chatId));
+
+    if (expiredGroupIds.length > 0) {
+      await db.delete(chatMembers).where(and(eq(chatMembers.userId, currentUser.id), inArray(chatMembers.chatId, expiredGroupIds)));
+    }
+    const activeChatRows = chatRows.filter((chat) => !expiredGroupIds.includes(chat.id));
+
+    const chatIds = activeChatRows.map((chat) => chat.id);
     const membersByChatId = await getChatMembersMap(chatIds);
     const unreadCounts = new Map<string, number>();
 
     await Promise.all(
-      chatRows.map(async (chat) => {
+      activeChatRows.map(async (chat) => {
         unreadCounts.set(
           chat.id,
           await getUnreadCount(chat.id, currentUser.id, chat.lastReadAt)
@@ -707,7 +735,7 @@ export async function getMyChats(c: Context<AppEnv>) {
     return c.json(
       {
         success: true,
-        chats: chatRows.map(({ lastReadAt, ...chat }) => ({
+        chats: activeChatRows.map(({ lastReadAt, ...chat }) => ({
           ...chat,
           lastReadAt,
           unreadCount: unreadCounts.get(chat.id) ?? 0,

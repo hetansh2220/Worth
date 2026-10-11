@@ -56,6 +56,13 @@ export default function AppSidebar() {
   const { logout } = usePrivy();
   const { user } = useCurrentUser();
   const displayName = user?.displayName ?? "Worth user";
+  const hasMarket = Boolean(user?.token);
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => hasMarket || !["/earnings", "/settings/market"].includes(item.href)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <Sidebar>
@@ -81,7 +88,7 @@ export default function AppSidebar() {
         </button>
       </SidebarHeader>
       <SidebarContent className="gap-5 px-3 pt-4">
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <SidebarGroup key={group.title} className="p-0">
             <SidebarGroupLabel className="px-4">
               {group.title}

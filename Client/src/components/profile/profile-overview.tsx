@@ -59,7 +59,7 @@ export function ProfileOverview({ username, creatorId, minutePrice = 0.12, messa
         </Badge>
       </AccessCard>
       </DirectMessageDialog>
-      <GroupChatDialog username={username} minutePrice={minutePrice} requiredMinutes={requiredMinutes}>
+      <GroupChatDialog username={username} creatorId={creatorId}>
       <AccessCard
         icon={<ChatsTeardropIcon size={26} aria-hidden="true" />}
         title="Group Chat"

@@ -26,17 +26,23 @@ function formatTime(value: string) {
 }
 
 function getConversationName(chat: Chat, currentUserId: string) {
-  if (chat.type === "GROUP") return "Private community";
+  if (chat.type === "GROUP") {
+    const creator = chat.members.find((member) => member.user.id === chat.creatorId)?.user;
+    return creator?.displayName || creator?.username || "Private group";
+  }
   return chat.members.find((member) => member.user.id !== currentUserId)?.user.username ?? "Direct message";
 }
 
 function toConversation(chat: Chat, currentUserId: string): Conversation {
   const other = chat.members.find((member) => member.user.id !== currentUserId)?.user;
+  const conversationUser = chat.type === "GROUP"
+    ? chat.members.find((member) => member.user.id === chat.creatorId)?.user
+    : other;
   return {
     id: chat.id,
     type: chat.type,
     name: getConversationName(chat, currentUserId),
-    initials: initials(other?.username ?? (chat.type === "GROUP" ? "PC" : "DM")),
+    initials: initials(conversationUser?.displayName || conversationUser?.username || (chat.type === "GROUP" ? "PC" : "DM")),
     unread: chat.unreadCount ?? 0,
     messages: [],
   };

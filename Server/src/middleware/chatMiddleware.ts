@@ -4,12 +4,14 @@ import { z } from "zod";
 
 import { db } from "../db";
 import { chatMembers, chats, users } from "../db/schema";
+import { walletHoldsToken } from "../lib/solana/token-holdings";
 import type { AppEnv } from "../types/app";
 
 async function getCurrentUser(privyUserId: string) {
   const [user] = await db
     .select({
       id: users.id,
+      walletAddress: users.walletAddress,
     })
     .from(users)
     .where(eq(users.privyUserId, privyUserId))
@@ -49,6 +51,7 @@ export async function chatMemberMiddleware(c: Context<AppEnv>, next: Next) {
         chatId: chats.id,
         chatType: chats.type,
         chatAdminId: chats.admin,
+      creatorId: chats.creatorId,
       })
       .from(chatMembers)
       .innerJoin(chats, eq(chatMembers.chatId, chats.id))
@@ -68,6 +71,15 @@ export async function chatMemberMiddleware(c: Context<AppEnv>, next: Next) {
         },
         404
       );
+    }
+
+    if (membership.chatType === "GROUP" && membership.creatorId && membership.creatorId !== user.id) {
+      const [creator] = await db.select({ token: users.token, walletAddress: users.walletAddress }).from(users).where(eq(users.id, membership.creatorId)).limit(1);
+      const hasToken = Boolean(creator?.token) && await walletHoldsToken({ walletAddress: user.walletAddress, mintAddress: creator?.token ?? "" });
+      if (!hasToken) {
+        await db.delete(chatMembers).where(and(eq(chatMembers.chatId, parsedChatId.data), eq(chatMembers.userId, user.id)));
+        return c.json({ success: false, message: "Hold the creator token to access this private group" }, 403);
+      }
     }
 
     c.set("currentUserId", user.id);
