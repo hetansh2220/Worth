@@ -14,9 +14,10 @@ const requestIdSchema = z.string().uuid();
 const prepareSchema = z.object({ refund: z.boolean().default(false) });
 const submitSchema = z.object({
   refund: z.boolean().default(false),
-  signedTransaction: z.string().min(20),
+  signedTransaction: z.string().min(20).optional(),
+  signature: z.string().min(32).optional(),
   content: z.string().trim().min(1).max(2000).optional(),
-});
+}).refine((value) => Boolean(value.signedTransaction) !== Boolean(value.signature), "Provide either signedTransaction or signature");
 
 async function requestFor(id: string) {
   const [request] = await db.select().from(dmRequests).where(eq(dmRequests.id, id)).limit(1);
@@ -66,12 +67,21 @@ export async function submitDmSettlementTransaction(c: Context<AppEnv>) {
     if (parsedBody.data.refund ? request.userId !== user.id : request.creatorId !== user.id) return c.json({ success: false, message: "You cannot settle this DM request" }, 403);
     if (!parsedBody.data.refund && !parsedBody.data.content) return c.json({ success: false, message: "A creator response is required to release the payment" }, 400);
     if (c.get("walletAddress") !== user.walletAddress) return c.json({ success: false, message: "Active wallet does not match your profile wallet" }, 409);
-    const raw = Buffer.from(parsedBody.data.signedTransaction, "base64");
-    const transaction = Transaction.from(raw);
-    if (transaction.feePayer?.toBase58() !== user.walletAddress || transaction.signatures.some((item) => !item.signature)) return c.json({ success: false, message: "Transaction is not signed by the settlement wallet" }, 400);
     const connection = getDmConnection();
-    const signature = await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 3 });
-    await connection.confirmTransaction(signature, "confirmed");
+    let signature = parsedBody.data.signature ?? "";
+    if (parsedBody.data.signedTransaction) {
+      const raw = Buffer.from(parsedBody.data.signedTransaction, "base64");
+      const transaction = Transaction.from(raw);
+      if (transaction.feePayer?.toBase58() !== user.walletAddress || transaction.signatures.some((item) => !item.signature)) return c.json({ success: false, message: "Transaction is not signed by the settlement wallet" }, 400);
+      signature = await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 3 });
+      await connection.confirmTransaction(signature, "confirmed");
+    } else {
+      const status = await connection.getSignatureStatus(signature, { searchTransactionHistory: true });
+      if (!status.value || status.value.err) return c.json({ success: false, message: "The settlement transaction was not confirmed on Solana" }, 400);
+      const confirmedTransaction = await connection.getParsedTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      const feePayer = confirmedTransaction?.transaction.message.accountKeys[0]?.pubkey.toBase58();
+      if (feePayer !== user.walletAddress) return c.json({ success: false, message: "The settlement fee payer does not match the participant wallet" }, 400);
+    }
     const now = new Date();
     const [updated] = await db.update(dmRequests).set(parsedBody.data.refund ? {
       status: "refunded", refundTxSignature: signature, refundedAt: now, updatedAt: now,

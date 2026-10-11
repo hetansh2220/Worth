@@ -20,6 +20,7 @@ export function PortfolioChart({ portfolio, loading }: { portfolio: Portfolio | 
       description={<p className="text-sm text-muted-foreground">{loading ? "Loading wallet data…" : "Current USDC-equivalent value"}</p>}
       config={chartConfig}
       periods={periods}
+      loading={loading}
     />
   );
 }

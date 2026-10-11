@@ -1,29 +1,39 @@
 "use client";
 
-import { useId, useState } from "react";
-import { usePrivy } from "@privy-io/react-auth";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useSignTransaction } from "@privy-io/react-auth/solana";
 import { useSolanaWallets } from "@privy-io/react-auth/solana";
-import { Connection, Transaction } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAssociatedTokenAddressSync,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
+import { DynamicBondingCurveClient } from "@meteora-ag/dynamic-bonding-curve-sdk";
+import BN from "bn.js";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { prepareSwap, submitSwap } from "@/api/trading";
-import { usersApi } from "@/api/users";
+
+const USDC_DEVNET = new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 
 export function ProfileTradingPanel({
   username,
   minutePrice = 0.12,
+  token,
 }: {
   username: string;
   minutePrice?: number;
+  token?: string;
 }) {
   const [side, setSide] = useState("buy");
   const [unit, setUnit] = useState("minutes");
   const [amount, setAmount] = useState("1");
   const [walletNotice, setWalletNotice] = useState("");
-  const { getAccessToken } = usePrivy();
+  const [usdcBalance, setUsdcBalance] = useState<number | null>(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
   const { wallets, ready: walletsReady } = useSolanaWallets();
   const { signTransaction } = useSignTransaction();
   const inputId = useId();
@@ -33,6 +43,39 @@ export function ProfileTradingPanel({
   const usd = unit === "usd" ? numericAmount : numericAmount * minutePrice;
   const minutes =
     unit === "minutes" ? numericAmount : numericAmount / minutePrice;
+  const requiredUsdc = side === "buy" && valid ? usd : 0;
+  const insufficientUsdc = usdcBalance !== null && requiredUsdc > usdcBalance;
+
+  const refreshUsdcBalance = useCallback(async () => {
+    const solanaWallet = wallets.find((wallet) => wallet.address);
+    if (!walletsReady || !solanaWallet) {
+      setUsdcBalance(null);
+      return;
+    }
+
+    setBalanceLoading(true);
+    try {
+      const connection = new Connection(
+        process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com",
+        "confirmed",
+      );
+      const ata = getAssociatedTokenAddressSync(
+        USDC_DEVNET,
+        new PublicKey(solanaWallet.address),
+        false,
+        TOKEN_PROGRAM_ID,
+        ASSOCIATED_TOKEN_PROGRAM_ID,
+      );
+      const balance = await connection.getTokenAccountBalance(ata, "confirmed").catch(() => null);
+      setUsdcBalance(Number(balance?.value.uiAmountString ?? 0));
+    } finally {
+      setBalanceLoading(false);
+    }
+  }, [wallets, walletsReady]);
+
+  useEffect(() => {
+    void refreshUsdcBalance();
+  }, [refreshUsdcBalance]);
 
   function changeUnit(next: string) {
     if (valid && minutePrice > 0) {
@@ -102,34 +145,91 @@ export function ProfileTradingPanel({
             ))}
           </div>
         </div>
+        {side === "buy" && (
+          <div className="rounded-xl border border-white/10 bg-background/60 px-4 py-3 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">Available USDC</span>
+              <span className="font-medium">
+                {balanceLoading ? "Checking…" : usdcBalance === null ? "—" : `$${usdcBalance.toFixed(2)}`}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">Required for this purchase</span>
+              <span className="font-medium">{valid ? `$${requiredUsdc.toFixed(2)}` : "—"}</span>
+            </div>
+            {unit === "usd" && (
+              <div className="mt-2 flex items-center justify-between gap-4 border-t border-white/10 pt-2">
+                <span className="text-muted-foreground">Time you receive</span>
+                <span className="font-medium text-primary">{valid && minutePrice > 0 ? `${minutes.toFixed(2)} minutes` : "—"}</span>
+              </div>
+            )}
+            {insufficientUsdc && (
+              <p className="mt-2 text-destructive">
+                Insufficient USDC. Add ${(requiredUsdc - usdcBalance).toFixed(2)} more to continue.
+              </p>
+            )}
+          </div>
+        )}
         <div className="space-y-2">
           <Button
             className="h-11 w-full text-base"
+            disabled={!valid || balanceLoading || insufficientUsdc}
             onClick={async () => {
               try {
-                const token = await getAccessToken();
-                if (!token)
-                  throw new Error("Please connect your wallet first.");
-                console.log("Trade auth ready", { hasAccessToken: true, username, side });
+                if (!token) throw new Error("This creator token is not available yet.");
+                console.log("Client-side trade ready", { username, side });
                 // A buy is paid in USDC. When the panel is in minutes mode,
                 // convert the requested minutes to its USD/USDC price first.
                 const inputAmount = side === "buy" ? usd : numericAmount;
                 const inputBaseUnits = Math.round(inputAmount * 1_000_000).toString();
-                const prepared = await prepareSwap(token, {
-                  creatorUsername: username,
-                  side: side as "buy" | "sell",
-                  amountIn: inputBaseUnits,
-                  minimumAmountOut: "1",
-                });
-                console.log("Prepared swap:", prepared);
-                const transaction = Transaction.from(
-                  Buffer.from(prepared.transaction, "base64"),
-                );
-                const profile = await usersApi.getMe(token);
-                const solanaWallet = wallets.find((wallet) => wallet.address === profile.walletAddress);
+                const solanaWallet = wallets.find((wallet) => wallet.address);
                 if (!walletsReady || !solanaWallet) {
                   throw new Error("Your saved Privy Solana wallet is not available. Please reconnect the wallet.");
                 }
+                const connection = new Connection(
+                  process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com",
+                  "confirmed",
+                );
+                const owner = new PublicKey(solanaWallet.address);
+                const meteora = new DynamicBondingCurveClient(connection, "confirmed");
+                const discoveredPool = await meteora.state.getPoolByBaseMint(new PublicKey(token));
+                if (!discoveredPool) throw new Error("Creator pool was not found on-chain. Relaunch the creator token pool.");
+                const pool = discoveredPool.account;
+                if (pool.poolState.quoteReserve.toString() === "0") {
+                  throw new Error("This creator pool has no USDC liquidity.");
+                }
+                const inputMint = side === "sell" ? pool.poolState.baseMint : USDC_DEVNET;
+                const inputAta = getAssociatedTokenAddressSync(inputMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+                const inputBalance = await connection.getTokenAccountBalance(inputAta, "confirmed").catch(() => null);
+                if (!inputBalance || BigInt(inputBalance.value.amount) < BigInt(inputBaseUnits)) {
+                  throw new Error(`Insufficient ${side === "sell" ? "creator token" : "USDC"} balance.`);
+                }
+                const transaction = await meteora.pool.swap({
+                  owner,
+                  payer: owner,
+                  pool: discoveredPool.publicKey,
+                  amountIn: new BN(inputBaseUnits),
+                  minimumAmountOut: new BN("1"),
+                  swapBaseForQuote: side === "sell",
+                  referralTokenAccount: null,
+                });
+                const creatorTokenAta = getAssociatedTokenAddressSync(pool.poolState.baseMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+                const usdcAta = getAssociatedTokenAddressSync(USDC_DEVNET, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+                transaction.instructions = [
+                  createAssociatedTokenAccountIdempotentInstruction(owner, creatorTokenAta, owner, pool.poolState.baseMint, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID),
+                  createAssociatedTokenAccountIdempotentInstruction(owner, usdcAta, owner, USDC_DEVNET, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID),
+                  ...transaction.instructions,
+                ];
+                const { blockhash } = await connection.getLatestBlockhash("confirmed");
+                transaction.feePayer = owner;
+                transaction.recentBlockhash = blockhash;
+                console.log("Prepared client-side Meteora swap", {
+                  pool: discoveredPool.publicKey.toBase58(),
+                  token,
+                  wallet: owner.toBase58(),
+                  side,
+                  amountIn: inputBaseUnits,
+                });
                 console.log("Trade wallet check", {
                   privyWallet: solanaWallet.address,
                   transactionFeePayer: transaction.feePayer?.toBase58(),
@@ -142,22 +242,20 @@ export function ProfileTradingPanel({
                 }
                 const signed = await signTransaction({
                   transaction,
-                  connection: new Connection(
-                    process.env.NEXT_PUBLIC_SOLANA_RPC_URL ??
-                      "https://api.devnet.solana.com",
-                    "confirmed",
-                  ),
+                  connection,
                   address: solanaWallet.address,
                 });
                 console.log("Trade signed", { signer: solanaWallet.address });
-                const submitted = await submitSwap(
-                  token,
-                  Buffer.from(signed.serialize()).toString("base64"),
-                );
-                console.log("Trade submitted", submitted);
+                const signature = await connection.sendRawTransaction(signed.serialize(), {
+                  skipPreflight: false,
+                  maxRetries: 3,
+                });
+                await connection.confirmTransaction(signature, "confirmed");
+                console.log("Trade submitted directly to Solana", { signature });
                 window.dispatchEvent(new Event("worth:portfolio-updated"));
+                void refreshUsdcBalance();
                 setWalletNotice(
-                  `Trade confirmed: ${submitted.signature.slice(0, 8)}…`,
+                  `Trade confirmed: ${signature.slice(0, 8)}…`,
                 );
               } catch (cause) {
                 setWalletNotice(

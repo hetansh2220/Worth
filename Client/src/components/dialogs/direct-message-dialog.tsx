@@ -1,16 +1,20 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import * as anchor from "@coral-xyz/anchor";
 import { usePrivy } from "@privy-io/react-auth";
 import { useSignTransaction, useSolanaWallets } from "@privy-io/react-auth/solana";
-import { Connection, PublicKey, Transaction } from "@solana/web3.js";
+import { Connection, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import BN from "bn.js";
 import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createDmChat } from "@/api/chats";
-import { prepareDmPayment, submitDmPayment } from "@/api/dm-requests";
+import { adminSignDmPayment, prepareDmPayment, submitDmPayment } from "@/api/dm-requests";
 import { usersApi } from "@/api/users";
+import { worthIdl } from "@/lib/worth-idl";
 
 export function DirectMessageDialog({ username, creatorId, minutePrice, messagePrice, minutesOwned = 0, children }: {
   username: string;
@@ -97,10 +101,52 @@ export function DirectMessageDialog({ username, creatorId, minutePrice, messageP
               amount: prepared.amount,
               expiresAt: prepared.expiresAt,
             });
-            const transaction = Transaction.from(Buffer.from(prepared.transaction, "base64"));
+            const owner = new PublicKey(wallet.address);
+            const readOnlyWallet = {
+              publicKey: owner,
+              signTransaction: async <T extends Transaction>(transaction: T) => transaction,
+              signAllTransactions: async <T extends Transaction[]>(transactions: T) => transactions,
+            } as anchor.Wallet;
+            const program = new anchor.Program(worthIdl as unknown as anchor.Idl, new anchor.AnchorProvider(connection, readOnlyWallet, { commitment: "confirmed" })) as any;
+            const { blockhash } = await connection.getLatestBlockhash("confirmed");
+            const transaction = await program.methods
+              .createOrder(
+                Array.from(Buffer.from(prepared.orderId, "hex")),
+                new BN(prepared.amount),
+                new BN(prepared.authorityEpoch),
+                new BN(Math.floor(new Date(prepared.expiresAt).getTime() / 1000)),
+              )
+              .accountsStrict({
+                config: new PublicKey(prepared.config),
+                admin: new PublicKey(prepared.admin),
+                buyer: owner,
+                creator: new PublicKey(prepared.creator),
+                mint: new PublicKey(prepared.paymentMint),
+                source: new PublicKey(prepared.source),
+                order: new PublicKey(prepared.requestPda),
+                vault: new PublicKey(prepared.escrowTokenAccount),
+                tokenProgram: TOKEN_PROGRAM_ID,
+                associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+                systemProgram: SystemProgram.programId,
+              })
+              .transaction();
+            transaction.feePayer = owner;
+            transaction.recentBlockhash = blockhash;
+            const adminSigned = await adminSignDmPayment(token, {
+              unsignedTransaction: transaction.serialize({ requireAllSignatures: false }).toString("base64"),
+              chatId: chat.chat.id,
+              creatorId,
+              orderId: prepared.orderId,
+              requestPda: prepared.requestPda,
+              paymentMint: prepared.paymentMint,
+              amount: prepared.amount,
+              expiresAt: prepared.expiresAt,
+            });
+            const adminSignedTransaction = Transaction.from(Buffer.from(adminSigned.signedTransaction, "base64"));
+            if (adminSignedTransaction.feePayer?.toBase58() !== wallet.address) throw new Error("Transaction payer does not match your active wallet.");
             if (transaction.feePayer?.toBase58() !== wallet.address) throw new Error("Transaction payer does not match your active wallet.");
             const signed = await signTransaction({
-              transaction,
+              transaction: adminSignedTransaction,
               connection,
               address: wallet.address,
             });
@@ -108,8 +154,14 @@ export function DirectMessageDialog({ username, creatorId, minutePrice, messageP
               feePayer: transaction.feePayer?.toBase58(),
               wallet: wallet.address,
             });
+            const signature = await connection.sendRawTransaction(signed.serialize(), {
+              skipPreflight: false,
+              maxRetries: 3,
+            });
+            await connection.confirmTransaction(signature, "confirmed");
+            console.info("DM escrow submitted directly to Solana", { signature });
             const submitted = await submitDmPayment(token, {
-              signedTransaction: Buffer.from(signed.serialize()).toString("base64"),
+              signature,
               chatId: chat.chat.id,
               creatorId,
               content: message.trim(),

@@ -1,11 +1,12 @@
 import { BankIcon, ArrowDownLeftIcon, ArrowUpRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Portfolio } from "@/api/portfolio";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const quantity = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
 
-export function BalanceCards({ portfolio }: { portfolio: Portfolio | null }) {
+export function BalanceCards({ portfolio, loading }: { portfolio: Portfolio | null; loading: boolean }) {
   const usdc = portfolio?.holdings.find((holding) => holding.symbol === "USDC")?.amount ?? 0;
   const creatorValue = portfolio?.holdings.filter((holding) => holding.symbol !== "USDC").reduce((total, holding) => total + holding.value, 0) ?? 0;
   const balances = [
@@ -22,8 +23,8 @@ export function BalanceCards({ portfolio }: { portfolio: Portfolio | null }) {
             <CardAction><Icon size={20} aria-hidden="true" /></CardAction>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold tabular-nums">{amount}</p>
-            <CardDescription>{description}</CardDescription>
+            {loading ? <Skeleton className="h-8 w-28" /> : <p className="text-2xl font-semibold tabular-nums">{amount}</p>}
+            {loading ? <Skeleton className="mt-1 h-4 w-24" /> : <CardDescription>{description}</CardDescription>}
           </CardContent>
         </Card>
       ))}

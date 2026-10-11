@@ -21,13 +21,13 @@ export default function Home() {
       <div className="min-w-0 space-y-4 lg:col-span-2">
         <PortfolioChart portfolio={portfolio} loading={portfolioLoading} />
         <div className="pt-4">
-          <BalanceCards portfolio={portfolio} />
+          <BalanceCards portfolio={portfolio} loading={portfolioLoading} />
         </div>
-        <TransactionHistory portfolio={portfolio} />
+        <TransactionHistory portfolio={portfolio} loading={portfolioLoading} />
       </div>
       <div className="min-w-0 space-y-4">
-        <TotalBalance depositAddress={user?.walletAddress} portfolio={portfolio} />
-        <CryptoWatchlist portfolio={portfolio} />
+        <TotalBalance depositAddress={user?.walletAddress} portfolio={portfolio} loading={portfolioLoading} />
+        <CryptoWatchlist portfolio={portfolio} loading={portfolioLoading} />
       </div>
     </main>
   );

@@ -2,6 +2,7 @@ import type { Portfolio } from "@/api/portfolio";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 
 
 
@@ -9,7 +10,7 @@ const priceFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
-export function CryptoWatchlist({ portfolio }: { portfolio: Portfolio | null }) {
+export function CryptoWatchlist({ portfolio, loading }: { portfolio: Portfolio | null; loading: boolean }) {
   return (
     <Card>
       <CardHeader>
@@ -18,7 +19,13 @@ export function CryptoWatchlist({ portfolio }: { portfolio: Portfolio | null }) 
       <CardContent>
         <Table aria-label="Watchlist" className="border-separate border-spacing-0">
           <TableBody>
-            {portfolio?.holdings.slice(0, 5).map((token) => (
+            {loading && Array.from({ length: 3 }, (_, index) => (
+              <TableRow key={`watchlist-skeleton-${index}`} className="border-0">
+                <TableCell><div className="flex items-center gap-3"><Skeleton className="size-10 rounded-full" /><div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-14" /></div></div></TableCell>
+                <TableCell className="text-right"><div className="ml-auto space-y-2"><Skeleton className="h-4 w-20" /><Skeleton className="ml-auto h-3 w-24" /></div></TableCell>
+              </TableRow>
+            ))}
+            {!loading && portfolio?.holdings.slice(0, 5).map((token) => (
               <TableRow key={token.mint} className="border-0 hover:bg-transparent hover:[&>td]:bg-muted/50">
                 <TableCell className="rounded-l-md">
                   <div className="flex items-center gap-3">
@@ -38,7 +45,7 @@ export function CryptoWatchlist({ portfolio }: { portfolio: Portfolio | null }) 
                 </TableCell>
               </TableRow>
             ))}
-            {!portfolio?.holdings.length && <TableRow><TableCell className="py-8 text-center text-sm text-muted-foreground">No token holdings found.</TableCell></TableRow>}
+            {!loading && !portfolio?.holdings.length && <TableRow><TableCell className="py-8 text-center text-sm text-muted-foreground">No token holdings found.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </CardContent>

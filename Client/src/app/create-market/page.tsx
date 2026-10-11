@@ -22,6 +22,7 @@ export default function CreateMarketPage() {
   const [dmConfigured, setDmConfigured] = useState(false);
   const [groupConfigured, setGroupConfigured] = useState(false);
   const [pending, setPending] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const finishingRef = useRef(false);
 
@@ -30,9 +31,14 @@ export default function CreateMarketPage() {
     if (!user) throw new Error("Create your profile first.");
     const token = await getAccessToken();
     if (!token) throw new Error("Authentication token unavailable.");
-    if (!user.token) await launchCreatorToken(token, { name: `${user.displayName}'s time`, description: user.bio });
-    for (const input of inputs) await createMarket(input, token);
+    if (!user.token) {
+      setProgress("Launching your creator token…");
+      await launchCreatorToken(token, { name: `${user.displayName}'s time`, description: user.bio });
+    }
+    setProgress("Creating your markets…");
+    await Promise.all(inputs.map((input) => createMarket(input, token)));
     localStorage.removeItem("worth:pending-market");
+    setProgress("Market created. Redirecting…");
     router.replace("/explore");
   }
 
@@ -47,7 +53,7 @@ export default function CreateMarketPage() {
   }, [user]);
 
   async function submit() {
-    setPending(true); setError("");
+    setPending(true); setProgress("Preparing your market…"); setError("");
     try {
       if (!user) throw new Error("Create your profile first.");
       if (!dmConfigured || !groupConfigured) throw new Error("Configure both Direct messages and Private community before creating your market.");
@@ -64,7 +70,7 @@ export default function CreateMarketPage() {
       await finishMarket(inputs);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create market.");
-    } finally { setPending(false); }
+    } finally { setPending(false); setProgress(""); }
   }
 
   return <main className="min-h-svh bg-background p-4 text-foreground sm:p-8"><div className="mx-auto max-w-3xl space-y-8">
@@ -76,6 +82,9 @@ export default function CreateMarketPage() {
     </div>
     <ServicePricingDialog key={marketType} open={pricingOpen} onOpenChange={setPricingOpen} hideTrigger type={marketType === "dm" ? "dms" : "group"} value={marketType === "dm" ? dmPricing : groupPricing} onSave={(next) => { if (marketType === "dm") { setDmPricing(next); setDmConfigured(true); } else { setGroupPricing(next); setGroupConfigured(true); } }} />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="flex justify-end"><Button size="lg" onClick={() => void submit()} disabled={pending || !dmConfigured || !groupConfigured}>{pending ? "Creating markets…" : "Create market"}</Button></div>
+    <div className="flex items-center justify-end gap-4">
+      {pending && <p className="text-sm text-muted-foreground" role="status">{progress}</p>}
+      <Button size="lg" onClick={() => void submit()} disabled={pending || !dmConfigured || !groupConfigured}>{pending ? progress || "Creating markets…" : "Create market"}</Button>
+    </div>
   </div></main>;
 }

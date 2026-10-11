@@ -49,7 +49,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
           <ProfileOverview creatorId={profile?.id ?? ""} username={username} messagePrice={Number(dmMarket?.priceAmount ?? 0)} requiredMinutes={Number(groupMarket?.priceAmount ?? 0)} />
         </div>
         <div className="min-w-0 space-y-6">
-          <ProfileTradingPanel username={username} />
+          <ProfileTradingPanel username={username} token={profile?.token ?? undefined} />
           <ProfileReviews />
         </div>
       </div>

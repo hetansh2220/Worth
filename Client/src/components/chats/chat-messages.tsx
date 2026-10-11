@@ -7,29 +7,32 @@ import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Message, MessageAvatar, MessageContent, MessageFooter, MessageGroup, MessageHeader } from "@/components/ui/message";
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import type { ChatAttachment } from "@/components/chats/chat-composer";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export type ChatMessage = {
   id: string;
   text: string;
   outgoing: boolean;
+  senderName?: string;
   time: string;
   attachments?: ChatAttachment[];
 };
 
-export function ChatMessages({ messages, name, initials }: { messages: ChatMessage[]; name: string; initials: string }) {
+export function ChatMessages({ messages, name, initials, loading = false }: { messages: ChatMessage[]; name: string; initials: string; loading?: boolean }) {
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller>
         <MessageScrollerViewport aria-label={`Conversation with ${name}`}>
           <MessageScrollerContent className="p-4">
-            {messages.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Start the conversation with a message.</p> : null}
-            {messages.map((message) => (
+            {loading && <div className="space-y-5"><div className="flex items-center gap-3"><Skeleton className="size-8 rounded-full" /><Skeleton className="h-9 w-36 rounded-2xl" /></div><div className="flex items-center justify-end gap-3"><Skeleton className="h-9 w-44 rounded-2xl" /><Skeleton className="size-8 rounded-full" /></div></div>}
+            {!loading && messages.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Start the conversation with a message.</p> : null}
+            {!loading && messages.map((message) => (
               <MessageScrollerItem key={message.id} messageId={message.id}>
                 <MessageGroup>
                   <Message align={message.outgoing ? "end" : "start"}>
                     <MessageAvatar><Avatar><AvatarFallback className={message.outgoing ? "bg-primary/15 text-foreground" : "bg-muted text-muted-foreground"}>{message.outgoing ? "You" : initials}</AvatarFallback></Avatar></MessageAvatar>
                     <MessageContent>
-                      <MessageHeader>{message.outgoing ? "You" : name}</MessageHeader>
+                      <MessageHeader>{message.outgoing ? "You" : message.senderName || name}</MessageHeader>
                       {message.text ? <Bubble variant={message.outgoing ? "default" : "muted"}><BubbleContent className="whitespace-pre-wrap border-white/5">{message.text}</BubbleContent></Bubble> : null}
                       {message.attachments?.map((attachment) => (
                         <Attachment key={attachment.id}>

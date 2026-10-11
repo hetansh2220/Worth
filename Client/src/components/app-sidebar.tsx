@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
@@ -55,6 +56,7 @@ export default function AppSidebar() {
   const { setOpenMobile } = useSidebar();
   const { logout } = usePrivy();
   const { user } = useCurrentUser();
+  const logoutInFlight = useRef(false);
   const displayName = user?.displayName ?? "Worth user";
   const hasMarket = Boolean(user?.token);
   const visibleGroups = groups
@@ -133,8 +135,18 @@ export default function AppSidebar() {
               type="button"
               className="relative h-[42px] gap-3 rounded-md px-4 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground [&>svg]:size-5"
               onClick={async () => {
-                await logout();
-                router.replace("/");
+                if (logoutInFlight.current) return;
+                logoutInFlight.current = true;
+                try {
+                  await logout();
+                } catch (cause) {
+                  // A stale Privy session can make logout return 400. The local
+                  // app should still leave the authenticated area in that case.
+                  console.warn("Privy logout failed; redirecting locally", cause);
+                } finally {
+                  logoutInFlight.current = false;
+                  router.replace("/");
+                }
               }}
             >
               <SignOutIcon

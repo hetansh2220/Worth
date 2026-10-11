@@ -27,7 +27,7 @@ export type ServerChatMessage = {
   updatedAt: string;
   editedAt: string | null;
   deletedAt: string | null;
-  sender: { id: string; username: string; avatar: string };
+  sender: { id: string; username: string; displayName: string; avatar: string };
 };
 
 export function createDmChat(token: string, input: { userId: string }) {

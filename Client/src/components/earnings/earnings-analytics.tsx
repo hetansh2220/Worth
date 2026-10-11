@@ -3,6 +3,7 @@ import { CurrencyDollarIcon, UserIcon, ClockIcon, EyeIcon, ShareIcon, StarIcon }
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { ReferralLink } from "@/components/earnings/referral-link";
 import type { EarningsData } from "@/api/earnings";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function AnalyticsCard({ icon, value, label, detail, action }: {
   icon?: ReactNode;
@@ -28,9 +29,21 @@ function AnalyticsCard({ icon, value, label, detail, action }: {
   );
 }
 
+function LoadingAnalyticsCard() {
+  return <Card><CardHeader><Skeleton className="size-6" /></CardHeader><CardContent className="space-y-2"><Skeleton className="h-9 w-24" /><Skeleton className="h-4 w-32" /></CardContent></Card>;
+}
+
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function EarningsAnalytics({ data }: { data: EarningsData }) {
+export function EarningsAnalytics({ data, loading }: { data: EarningsData | null; loading: boolean }) {
+  if (loading || !data) {
+    return (
+      <section aria-labelledby="analytics-heading" className="space-y-6">
+        <h2 id="analytics-heading" className="font-heading text-[32px] font-medium tracking-[-1px]">Analytics</h2>
+        {['time-market', 'profile', 'activity'].map((section) => <section key={section} className="space-y-3"><Skeleton className="h-5 w-32" /><div className="grid gap-4 sm:grid-cols-3"><LoadingAnalyticsCard /><LoadingAnalyticsCard /><LoadingAnalyticsCard /></div></section>)}
+      </section>
+    );
+  }
   const activity = [
     { label: "Total trading volume (24h)", value: currency.format(data.totalTradingVolume) },
     { label: "Total minute volume (24h)", value: `${data.totalMinuteVolume} min` },

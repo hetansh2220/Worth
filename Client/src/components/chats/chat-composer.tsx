@@ -16,12 +16,19 @@ export function ChatComposer({ onSend, onError }: { onSend: (text: string, attac
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!text.trim() && attachments.length === 0) return;
-    void Promise.resolve(onSend(text.trim(), attachments))
-      .then(() => {
-        setText("");
-        setAttachments([]);
-      })
-      .catch((error) => onError?.(error));
+    const submittedText = text.trim();
+    const submittedAttachments = attachments;
+
+    // Clear immediately so the composer feels instant. Restore the submitted
+    // content only when the request fails and the user has not started typing
+    // a new message in the meantime.
+    setText("");
+    setAttachments([]);
+    void Promise.resolve(onSend(submittedText, submittedAttachments)).catch((error) => {
+      setText((current) => current || submittedText);
+      setAttachments((current) => current.length ? current : submittedAttachments);
+      onError?.(error);
+    });
   }
 
   return (

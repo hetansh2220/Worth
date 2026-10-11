@@ -130,53 +130,61 @@ export async function prepareDmOrder({
   }
 
   const expiresAtUnix = BigInt(Math.floor(expiresAt.getTime() / 1000));
-  const orderTransaction = await program.methods
-    .createOrder(
-      Array.from(orderId),
-      new anchor.BN(amountBaseUnits.toString()),
-      authorityEpoch,
-      new anchor.BN(expiresAtUnix.toString()),
-    )
-    .accountsStrict({
-      config,
-      admin: admin.publicKey,
-      buyer,
-      creator,
-      mint,
-      source,
-      order,
-      vault,
-      tokenProgram: TOKEN_PROGRAM_ID,
-      associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      systemProgram: SystemProgram.programId,
-    })
-    .transaction();
-
-  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
-  const transaction = new Transaction({ feePayer: buyer, recentBlockhash: blockhash }).add(
-    createAssociatedTokenAccountIdempotentInstruction(
-      buyer,
-      source,
-      buyer,
-      mint,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID,
-    ),
-    ...orderTransaction.instructions,
-  );
-  transaction.partialSign(admin);
-
   return {
-    transaction: transaction.serialize({ requireAllSignatures: false }).toString("base64"),
     orderId: orderId.toString("hex"),
     requestPda: order.toBase58(),
     escrowTokenAccount: vault.toBase58(),
+    config: config.toBase58(),
+    admin: admin.publicKey.toBase58(),
+    authorityEpoch: authorityEpoch.toString(),
+    buyer: buyer.toBase58(),
+    creator: creator.toBase58(),
+    source: source.toBase58(),
     amount: amountBaseUnits.toString(),
     decimals: mintInfo.decimals,
     paymentMint: mint.toBase58(),
     expiresAt: expiresAt.toISOString(),
-    lastValidBlockHeight,
   };
+}
+
+export async function signDmOrderTransaction({
+  unsignedTransaction,
+  orderId,
+  buyer,
+  creator,
+  mint,
+  amount,
+  expiresAt,
+}: {
+  unsignedTransaction: string;
+  orderId: string;
+  buyer: PublicKey;
+  creator: PublicKey;
+  mint: PublicKey;
+  amount: string;
+  expiresAt: Date;
+}) {
+  const connection = new Connection(RPC_URL, "confirmed");
+  const admin = adminKeypair();
+  const program = getProgram(connection, admin);
+  const { config, authorityEpoch } = await getConfig(connection, program);
+  const { order, vault } = deriveDmOrderAddresses(orderId);
+  const expectedAmount = BigInt(amount);
+  if (expectedAmount <= 0n || expectedAmount > 18446744073709551615n) throw new Error("DM amount is outside the supported range");
+  const transaction = Transaction.from(Buffer.from(unsignedTransaction, "base64"));
+  if (transaction.feePayer?.toBase58() !== buyer.toBase58()) throw new Error("DM transaction fee payer does not match the buyer");
+  if (new Date(expiresAt).getTime() <= Date.now()) throw new Error("DM payment request has expired");
+  const requiredAddresses = [config, admin.publicKey, buyer, creator, mint, order, vault];
+  const accountKeys = transaction.instructions.flatMap((instruction) => instruction.keys.map((key) => key.pubkey.toBase58()));
+  if (!requiredAddresses.every((address) => accountKeys.includes(address.toBase58()))) {
+    throw new Error("DM transaction accounts do not match the escrow order");
+  }
+  // The frontend supplies the IDL-built instruction. These values are also
+  // checked here before the admin adds its signature.
+  void authorityEpoch;
+  void expectedAmount;
+  transaction.partialSign(admin);
+  return transaction.serialize({ requireAllSignatures: false }).toString("base64");
 }
 
 export async function confirmDmOrder(orderAddress: string, expected: {

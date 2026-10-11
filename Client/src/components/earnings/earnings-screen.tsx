@@ -36,20 +36,20 @@ export function EarningsScreen() {
     };
   }, [getAccessToken]);
 
-  if (!earnings) {
-    return <main className="p-4 text-sm text-muted-foreground">{error || "Loading real earnings data…"}</main>;
-  }
+  if (!earnings && error) return <main className="p-4 text-sm text-muted-foreground">{error}</main>;
+
+  const loading = !earnings;
 
   return (
     <main className="grid items-start gap-4 p-4 lg:grid-cols-3">
       <h1 className="sr-only">Earnings</h1>
       <div className="min-w-0 space-y-8 lg:col-span-2">
-        <EarningsChart data={earnings} />
-        <EarningsAnalytics data={earnings} />
+        <EarningsChart data={earnings} loading={loading} />
+        <EarningsAnalytics data={earnings} loading={loading} />
       </div>
       <div className="min-w-0 space-y-4">
-        <TopHolders holders={earnings.holders} />
-        <TopSpenders spenders={earnings.spenders} />
+        <TopHolders holders={earnings?.holders ?? []} loading={loading} />
+        <TopSpenders spenders={earnings?.spenders ?? []} loading={loading} />
       </div>
     </main>
   );

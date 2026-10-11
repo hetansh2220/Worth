@@ -9,8 +9,10 @@ import { createChatMessage } from "../lib/chat/messages";
 import { publishChatEvent } from "../lib/chat/pubsub";
 import {
   confirmDmOrder,
+  deriveDmOrderAddresses,
   getDmConnection,
   prepareDmOrder,
+  signDmOrderTransaction,
 } from "../lib/worth/dm-escrow";
 import type { AppEnv } from "../types/app";
 
@@ -21,13 +23,24 @@ const prepareSchema = z.object({
 });
 
 const submitSchema = z.object({
-  signedTransaction: z.string().min(20),
+  signedTransaction: z.string().min(20).optional(),
+  signature: z.string().min(32).optional(),
   chatId: z.string().uuid(),
   creatorId: z.string().uuid(),
   content: z.string().trim().min(1).max(2000),
   orderId: z.string().regex(/^[0-9a-f]{64}$/i),
   requestPda: z.string().min(32).max(44),
   escrowTokenAccount: z.string().min(32).max(44),
+  paymentMint: z.string().min(32).max(44),
+  amount: z.string().regex(/^\d+$/),
+  expiresAt: z.coerce.date(),
+}).refine((value) => Boolean(value.signedTransaction) !== Boolean(value.signature), "Provide either signedTransaction or signature");
+const adminSignSchema = z.object({
+  unsignedTransaction: z.string().min(20),
+  chatId: z.string().uuid(),
+  creatorId: z.string().uuid(),
+  orderId: z.string().regex(/^[0-9a-f]{64}$/i),
+  requestPda: z.string().min(32).max(44),
   paymentMint: z.string().min(32).max(44),
   amount: z.string().regex(/^\d+$/),
   expiresAt: z.coerce.date(),
@@ -107,6 +120,32 @@ export async function prepareDmPayment(c: Context<AppEnv>) {
   }
 }
 
+export async function adminSignDmPayment(c: Context<AppEnv>) {
+  const parsed = adminSignSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ success: false, message: "Invalid DM escrow transaction" }, 400);
+  try {
+    const buyer = await currentUser(c.get("privyUserId"));
+    const creator = await db.select().from(users).where(eq(users.id, parsed.data.creatorId)).limit(1).then((rows) => rows[0]);
+    if (!buyer || !creator || !(await getDmContext(parsed.data.chatId, buyer.id, creator.id))) return c.json({ success: false, message: "DM chat not found" }, 404);
+    if (c.get("walletAddress") !== buyer.walletAddress) return c.json({ success: false, message: "Active wallet does not match the buyer wallet" }, 409);
+    if (parsed.data.paymentMint !== creator.token) return c.json({ success: false, message: "Payment mint does not match the creator token" }, 400);
+    if (deriveDmOrderAddresses(parsed.data.orderId).order.toBase58() !== parsed.data.requestPda) return c.json({ success: false, message: "Order PDA does not match the order id" }, 400);
+    const signedTransaction = await signDmOrderTransaction({
+      unsignedTransaction: parsed.data.unsignedTransaction,
+      orderId: parsed.data.orderId,
+      buyer: new PublicKey(buyer.walletAddress),
+      creator: new PublicKey(creator.walletAddress),
+      mint: new PublicKey(parsed.data.paymentMint),
+      amount: parsed.data.amount,
+      expiresAt: parsed.data.expiresAt,
+    });
+    return c.json({ success: true, signedTransaction }, 200);
+  } catch (error) {
+    console.error("Admin-sign DM payment error:", error);
+    return c.json({ success: false, message: error instanceof Error ? error.message : "Failed to sign DM payment" }, 500);
+  }
+}
+
 export async function submitDmPayment(c: Context<AppEnv>) {
   const parsed = submitSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid DM payment" }, 400);
@@ -118,23 +157,24 @@ export async function submitDmPayment(c: Context<AppEnv>) {
     if (!creator || !(await getDmContext(parsed.data.chatId, buyer.id, creator.id))) return c.json({ success: false, message: "DM chat not found" }, 404);
     if (c.get("walletAddress") !== buyer.walletAddress) return c.json({ success: false, message: "Active wallet does not match your profile wallet" }, 409);
 
-    const raw = Buffer.from(parsed.data.signedTransaction, "base64");
-    const transaction = Transaction.from(raw);
-    if (transaction.feePayer?.toBase58() !== c.get("walletAddress")) return c.json({ success: false, message: "Transaction fee payer does not match the buyer wallet" }, 400);
-    if (transaction.signatures.some((signature) => !signature.signature)) return c.json({ success: false, message: "Transaction is not fully signed" }, 400);
-
     const connection = getDmConnection();
-    const buyerBalance = await connection.getBalance(new PublicKey(c.get("walletAddress")), "confirmed");
-    if (buyerBalance < 5_000_000) {
-      return c.json({
-        success: false,
-        message: `The active Privy wallet has insufficient SOL for DM escrow rent and fees. Wallet: ${c.get("walletAddress")}`,
-        walletAddress: c.get("walletAddress"),
-        balanceSol: buyerBalance / 1_000_000_000,
-      }, 400);
+    let signature = parsed.data.signature ?? "";
+    if (parsed.data.signedTransaction) {
+      const raw = Buffer.from(parsed.data.signedTransaction, "base64");
+      const transaction = Transaction.from(raw);
+      if (transaction.feePayer?.toBase58() !== c.get("walletAddress")) return c.json({ success: false, message: "Transaction fee payer does not match the buyer wallet" }, 400);
+      if (transaction.signatures.some((item) => !item.signature)) return c.json({ success: false, message: "Transaction is not fully signed" }, 400);
+      const buyerBalance = await connection.getBalance(new PublicKey(c.get("walletAddress")), "confirmed");
+      if (buyerBalance < 5_000_000) return c.json({ success: false, message: "The active Privy wallet has insufficient SOL for DM escrow rent and fees" }, 400);
+      signature = await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 3 });
+      await connection.confirmTransaction(signature, "confirmed");
+    } else {
+      const status = await connection.getSignatureStatus(signature, { searchTransactionHistory: true });
+      if (!status.value || status.value.err) return c.json({ success: false, message: "The escrow transaction was not confirmed on Solana" }, 400);
+      const confirmedTransaction = await connection.getParsedTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      const feePayer = confirmedTransaction?.transaction.message.accountKeys[0]?.pubkey.toBase58();
+      if (feePayer !== c.get("walletAddress")) return c.json({ success: false, message: "The escrow transaction fee payer does not match the buyer wallet" }, 400);
     }
-    const signature = await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 3 });
-    await connection.confirmTransaction(signature, "confirmed");
     const validOrder = await confirmDmOrder(parsed.data.requestPda, {
       buyer: buyer.walletAddress,
       creator: creator.walletAddress,

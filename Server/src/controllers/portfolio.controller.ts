@@ -69,11 +69,6 @@ export async function getMyPortfolio(c: Context<AppEnv>) {
       }];
     }).sort((a, b) => b.value - a.value);
 
-    console.log("Portfolio diagnostics", {
-      walletAddress,
-      holdings: holdings.map((holding) => ({ mint: holding.mint, symbol: holding.symbol, amount: holding.amount })),
-    });
-
     c.header("Cache-Control", "no-store, max-age=0");
     return c.json({
       success: true,

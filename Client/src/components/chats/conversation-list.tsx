@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import type { ChatMessage } from "@/components/chats/chat-messages";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export type Conversation = {
   id: string;
@@ -16,10 +17,11 @@ export type Conversation = {
   messages: ChatMessage[];
 };
 
-export function ConversationList({ conversations, selectedId, onSelect }: {
+export function ConversationList({ conversations, selectedId, onSelect, loading = false }: {
   conversations: Conversation[];
   selectedId: string;
   onSelect: (id: string) => void;
+  loading?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const filtered = conversations.filter((conversation) => conversation.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -33,7 +35,10 @@ export function ConversationList({ conversations, selectedId, onSelect }: {
         <Input aria-label="Search conversations" placeholder="Search conversations…" value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>
       <nav aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto py-2">
-        {filtered.map((conversation) => {
+        {loading && Array.from({ length: 3 }, (_, index) => (
+          <div key={`conversation-skeleton-${index}`} className="flex items-center gap-3 px-3 py-4"><Skeleton className="size-10 rounded-full" /><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div></div>
+        ))}
+        {!loading && filtered.map((conversation) => {
           const last = conversation.messages.at(-1);
           return (
             <Button key={conversation.id} variant="ghost" className="h-auto w-full justify-start gap-3 rounded-none border-0 px-3 py-4 text-left hover:bg-white/5 dark:hover:bg-white/5 aria-current:bg-muted" aria-current={selectedId === conversation.id ? "true" : undefined} onClick={() => onSelect(conversation.id)}>
@@ -51,7 +56,7 @@ export function ConversationList({ conversations, selectedId, onSelect }: {
             </Button>
           );
         })}
-        {filtered.length === 0 ? <p className="p-4 text-center text-sm text-muted-foreground">No conversations found.</p> : null}
+        {!loading && filtered.length === 0 ? <p className="p-4 text-center text-sm text-muted-foreground">No conversations found.</p> : null}
       </nav>
     </>
   );

@@ -16,6 +16,7 @@ import { getChatMessages, getMyChats, sendChatMessage, type Chat } from "@/api/c
 import { getMyDmRequests, prepareDmSettlement, submitDmSettlement, type DmRequest } from "@/api/dm-requests";
 import { useCurrentUser } from "@/hooks/users";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function initials(value: string) {
   return value.slice(0, 2).toUpperCase();
@@ -28,9 +29,26 @@ function formatTime(value: string) {
 function getConversationName(chat: Chat, currentUserId: string) {
   if (chat.type === "GROUP") {
     const creator = chat.members.find((member) => member.user.id === chat.creatorId)?.user;
-    return creator?.displayName || creator?.username || "Private group";
+    const firstName = creator?.displayName?.trim().split(/\s+/)[0];
+    return firstName ? `${firstName}'s group` : creator?.username || "Private group";
   }
   return chat.members.find((member) => member.user.id !== currentUserId)?.user.username ?? "Direct message";
+}
+
+function toChatMessage(message: {
+  id: string;
+  content: string;
+  createdAt: string;
+  deletedAt: string | null;
+  sender: { id: string; displayName?: string; username?: string };
+}, currentUserId?: string): ChatMessage {
+  return {
+    id: message.id,
+    text: message.deletedAt ? "Message deleted" : message.content,
+    outgoing: message.sender.id === currentUserId,
+    senderName: message.sender.displayName || message.sender.username,
+    time: formatTime(message.createdAt),
+  };
 }
 
 function toConversation(chat: Chat, currentUserId: string): Conversation {
@@ -59,10 +77,13 @@ export function ChatsScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showThread, setShowThread] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [error, setError] = useState("");
   const [composerError, setComposerError] = useState("");
   const [refundPending, setRefundPending] = useState(false);
   const lastDmRequestLogKey = useRef("");
+  const pendingMessages = useRef<Record<string, ChatMessage[]>>({});
+  const messageLoadVersions = useRef<Record<string, number>>({});
 
   const loadChats = useCallback(async (silent = false) => {
     if (!user || userLoading) return;
@@ -97,21 +118,25 @@ export function ChatsScreen() {
   }, [getAccessToken, user, userLoading]);
 
   const loadMessages = useCallback(async (chatId: string, silent = false) => {
+    const requestVersion = (messageLoadVersions.current[chatId] ?? 0) + 1;
+    messageLoadVersions.current[chatId] = requestVersion;
+    if (!silent) setMessagesLoading(true);
     try {
       const token = await getAccessToken();
       if (!token) return;
       const result = await getChatMessages(token, chatId);
+      if (messageLoadVersions.current[chatId] !== requestVersion) return;
+      const serverMessages = result.messages.map((message) => toChatMessage(message, user?.id));
+      const serverMessageIds = new Set(serverMessages.map((message) => message.id));
+      const pending = (pendingMessages.current[chatId] ?? []).filter((message) => !serverMessageIds.has(message.id));
       setMessages((current) => ({
         ...current,
-        [chatId]: result.messages.map((message) => ({
-          id: message.id,
-          text: message.deletedAt ? "Message deleted" : message.content,
-          outgoing: message.sender.id === user?.id,
-          time: formatTime(message.createdAt),
-        })),
+        [chatId]: [...serverMessages, ...pending],
       }));
     } catch (cause) {
       if (!silent) setError(cause instanceof Error ? cause.message : "Could not load messages");
+    } finally {
+      if (!silent && messageLoadVersions.current[chatId] === requestVersion) setMessagesLoading(false);
     }
   }, [getAccessToken, user?.id]);
 
@@ -182,6 +207,9 @@ export function ChatsScreen() {
         connection: new Connection(process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed"),
         address: wallet.address,
       });
+      const settlementConnection = new Connection(process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+      const signature = await settlementConnection.sendRawTransaction(signed.serialize(), { skipPreflight: false, maxRetries: 3 });
+      await settlementConnection.confirmTransaction(signature, "confirmed");
       console.info("DM settlement transaction signed", {
         requestId: pendingRequest.id,
         wallet: wallet.address,
@@ -189,7 +217,7 @@ export function ChatsScreen() {
       const submitted = await submitDmSettlement(token, pendingRequest.id, {
         refund: false,
         content: text,
-        signedTransaction: Buffer.from(signed.serialize()).toString("base64"),
+        signature,
       });
       console.info("DM settlement submitted", {
         requestId: pendingRequest.id,
@@ -202,12 +230,52 @@ export function ChatsScreen() {
       return;
     }
 
-    await sendChatMessage(token, selectedId, text);
-    await loadMessages(selectedId, true);
-    void loadChats(true);
+    const optimisticId = `optimistic-${crypto.randomUUID()}`;
+    const optimisticMessage: ChatMessage = {
+      id: optimisticId,
+      text,
+      outgoing: true,
+      time: formatTime(new Date().toISOString()),
+    };
+    pendingMessages.current[selectedId] = [
+      ...(pendingMessages.current[selectedId] ?? []),
+      optimisticMessage,
+    ];
+    setMessages((current) => ({
+      ...current,
+      [selectedId]: [...(current[selectedId] ?? []), optimisticMessage],
+    }));
+
+    try {
+      const result = await sendChatMessage(token, selectedId, text);
+      pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
+        .filter((message) => message.id !== optimisticId);
+      setMessages((current) => ({
+        ...current,
+        [selectedId]: (current[selectedId] ?? []).map((message) =>
+          message.id === optimisticId ? toChatMessage(result.chatMessage, user?.id) : message,
+        ),
+      }));
+      void loadChats(true);
+    } catch (cause) {
+      pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
+        .filter((message) => message.id !== optimisticId);
+      setMessages((current) => ({
+        ...current,
+        [selectedId]: (current[selectedId] ?? []).filter((message) => message.id !== optimisticId),
+      }));
+      throw cause;
+    }
   }
 
-  if (userLoading || loading) return <main className="flex h-svh items-center justify-center text-sm text-muted-foreground">Loading chats…</main>;
+  if (userLoading || loading) return (
+    <main className="h-svh min-h-0">
+      <Card className="grid h-full min-h-0 gap-0 rounded-none py-0 md:grid-cols-[18rem_minmax(0,1fr)]">
+        <aside className="flex min-h-0 flex-col border-r border-white/5 bg-card/60"><ConversationList conversations={[]} selectedId="" onSelect={() => undefined} loading /></aside>
+        <section className="hidden min-h-0 min-w-0 flex-col bg-background md:flex"><header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/5 bg-card/60 px-4"><Skeleton className="size-10 rounded-full" /><Skeleton className="h-5 w-32" /></header><div className="min-h-0 flex-1 p-4"><ChatMessages messages={[]} name="" initials="" loading /></div><div className="h-16 border-t border-white/5 bg-card/60" /></section>
+      </Card>
+    </main>
+  );
   if (error) return <main className="flex h-svh items-center justify-center p-6 text-sm text-destructive">{error}</main>;
   if (!selected) return <main className="flex h-svh items-center justify-center p-6 text-sm text-muted-foreground">No chats yet. Start a DM from a creator profile.</main>;
 
@@ -238,9 +306,12 @@ export function ChatsScreen() {
         connection: new Connection(process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed"),
         address: wallet.address,
       });
+      const settlementConnection = new Connection(process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+      const signature = await settlementConnection.sendRawTransaction(signed.serialize(), { skipPreflight: false, maxRetries: 3 });
+      await settlementConnection.confirmTransaction(signature, "confirmed");
       await submitDmSettlement(token, selectedRequest.id, {
         refund: true,
-        signedTransaction: Buffer.from(signed.serialize()).toString("base64"),
+        signature,
       });
       window.dispatchEvent(new CustomEvent("worth:chat-updated", { detail: { chatId: selectedId } }));
     } catch (cause) {
@@ -265,7 +336,7 @@ export function ChatsScreen() {
             <h2 className="min-w-0 flex-1 truncate font-medium">{selected.name}</h2>
             <Badge variant="outline" className="border-white/10 text-muted-foreground">{selected.messages.length} messages</Badge>
           </header>
-          <div className="min-h-0 flex-1"><ChatMessages key={selected.id} messages={selected.messages} name={selected.name} initials={selected.initials} /></div>
+          <div className="min-h-0 flex-1"><ChatMessages key={selected.id} messages={selected.messages} name={selected.name} initials={selected.initials} loading={messagesLoading} /></div>
           {composerError ? <p role="alert" className="px-4 py-2 text-sm text-destructive">{composerError}</p> : null}
           {buyerCannotReply || (selectedIsDirectMessage && !creatorCanRelease) ? (
             <div className="border-t border-white/5 bg-card/60 p-4 text-center text-sm text-muted-foreground">

@@ -85,6 +85,13 @@ async function getLaunchWallet() {
   return Keypair.fromSecretKey(Uint8Array.from(walletSecret));
 }
 
+let launchWalletAddressPromise: Promise<string> | null = null;
+
+export function getLaunchWalletAddress() {
+  launchWalletAddressPromise ??= getLaunchWallet().then((wallet) => wallet.publicKey.toBase58());
+  return launchWalletAddressPromise;
+}
+
 function getCurveConfig() {
   return buildCurveWithMarketCap({
     token: {

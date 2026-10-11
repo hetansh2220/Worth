@@ -6,8 +6,10 @@ import { DynamicBondingCurveClient } from "@meteora-ag/dynamic-bonding-curve-sdk
 import { db } from "../db";
 import { dmRequests, reviews, users } from "../db/schema";
 import type { AppEnv } from "../types/app";
+import { getLaunchWalletAddress } from "../lib/meteora/creator-token-launch";
 
 const RPC_URL = process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com";
+let reviewsTableUnavailable = false;
 
 async function getCurrentUser(privyUserId: string) {
   const [user] = await db.select().from(users).where(eq(users.privyUserId, privyUserId)).limit(1);
@@ -51,9 +53,10 @@ export async function getMyEarnings(c: Context<AppEnv>) {
     let supply = 0;
     let poolAddress = creator.poolAddress;
     let pool: Awaited<ReturnType<DynamicBondingCurveClient["state"]["getPoolByBaseMint"]>> = null;
+    const connection = creator.token ? new Connection(RPC_URL, "confirmed") : null;
+    let largestAccounts: Awaited<ReturnType<Connection["getTokenLargestAccounts"]>> = { context: { slot: 0 }, value: [] };
 
-    if (creator.token) {
-      const connection = new Connection(RPC_URL, "confirmed");
+    if (creator.token && connection) {
       const client = new DynamicBondingCurveClient(connection, "confirmed");
       pool = await client.state.getPoolByBaseMint(new PublicKey(creator.token)).catch(() => null);
       if (pool) {
@@ -61,9 +64,13 @@ export async function getMyEarnings(c: Context<AppEnv>) {
         const baseReserve = Number(pool.account.poolState.baseReserve.toString());
         const quoteReserve = Number(pool.account.poolState.quoteReserve.toString());
         tokenPrice = baseReserve > 0 ? quoteReserve / baseReserve : 0;
-        const supplyResult = await connection.getTokenSupply(new PublicKey(creator.token), "confirmed");
-        supply = supplyResult.value.uiAmount ?? 0;
       }
+      const [supplyResult, largestResult] = await Promise.all([
+        connection.getTokenSupply(new PublicKey(creator.token), "confirmed"),
+        connection.getTokenLargestAccounts(new PublicKey(creator.token), "confirmed").catch(() => ({ context: { slot: 0 }, value: [] })),
+      ]);
+      supply = supplyResult.value.uiAmount ?? 0;
+      largestAccounts = largestResult;
     }
 
     const earningsByDay = new Map<string, number>();
@@ -99,22 +106,40 @@ export async function getMyEarnings(c: Context<AppEnv>) {
       .slice(0, 5);
 
     let holders: Array<{ name: string; initials: string; wallet: string; amount: number }> = [];
-    if (creator.token) {
-      const connection = new Connection(RPC_URL, "confirmed");
-      const largest = await connection.getTokenLargestAccounts(new PublicKey(creator.token), "confirmed").catch(() => ({ value: [] }));
-      const tokenAccounts = largest.value.filter((entry) => BigInt(entry.amount) > 0n).slice(0, 10);
-      const owners = await Promise.all(tokenAccounts.map(async (entry) => {
-        const account = await connection.getParsedAccountInfo(entry.address, "confirmed");
-        const data = account.value?.data;
+    if (creator.token && connection) {
+      const poolVaults = new Set<string>();
+      const excludedHolders = new Set<string>();
+      if (pool) {
+        poolVaults.add(pool.account.poolState.baseVault.toBase58());
+        poolVaults.add(pool.account.poolState.quoteVault.toBase58());
+      }
+      try {
+        excludedHolders.add(await getLaunchWalletAddress());
+      } catch {
+        // Holder analytics should still work if the launch wallet is not
+        // available in a read-only server environment.
+      }
+      // Meteora's pool vault is normally the largest token account. It is
+      // liquidity, not a user holding, so it must not appear in the holder
+      // leaderboard.
+      const tokenAccounts = largestAccounts.value
+        .filter((entry) => !poolVaults.has(entry.address.toBase58()) && BigInt(entry.amount) > 0n)
+        .slice(0, 10);
+      const parsedAccounts = await connection.getMultipleParsedAccounts(tokenAccounts.map((entry) => entry.address), { commitment: "confirmed" }).catch(() => ({ value: [] }));
+      const owners = tokenAccounts.map((entry, index) => {
+        const account = parsedAccounts.value[index];
+        const data = account?.data;
         const info = data && "parsed" in data ? (data.parsed as { info?: { owner?: string } }).info : undefined;
         return { entry, owner: info?.owner ?? entry.address.toBase58() };
-      }));
-      const ownerAddresses = owners.map((item) => item.owner);
+      });
+      const ownerAddresses = owners
+        .map((item) => item.owner)
+        .filter((owner) => !excludedHolders.has(owner));
       const ownerUsers = ownerAddresses.length
         ? await db.select({ walletAddress: users.walletAddress, displayName: users.displayName, username: users.username }).from(users).where(inArray(users.walletAddress, ownerAddresses))
         : [];
       const ownerMap = new Map(ownerUsers.map((owner) => [owner.walletAddress, owner]));
-      holders = owners.map(({ entry, owner }) => {
+      holders = owners.filter(({ owner }) => !excludedHolders.has(owner)).map(({ entry, owner }) => {
         const user = ownerMap.get(owner);
         const name = user?.displayName || user?.username || shortAddress(owner);
         return { name, initials: name.slice(0, 2).toUpperCase(), wallet: shortAddress(owner), amount: Number(entry.uiAmountString ?? 0) };
@@ -124,13 +149,18 @@ export async function getMyEarnings(c: Context<AppEnv>) {
     // Reviews are optional analytics. Older databases may not have the
     // reviews table yet, so never let that prevent earnings from loading.
     let allReviews: Array<{ rating: number }> = [];
-    try {
-      allReviews = await db
-        .select({ rating: reviews.rating })
-        .from(reviews)
-        .where(eq(reviews.reviewedUserId, creator.id));
-    } catch (error) {
-      console.warn("Earnings reviews unavailable", error instanceof Error ? error.message : error);
+    if (!reviewsTableUnavailable) {
+      try {
+        allReviews = await db
+          .select({ rating: reviews.rating })
+          .from(reviews)
+          .where(eq(reviews.reviewedUserId, creator.id));
+      } catch (error) {
+        // The schema may be deployed before its migration. Avoid retrying the
+        // same failing query on every earnings poll until the server restarts.
+        reviewsTableUnavailable = true;
+        console.warn("Reviews table unavailable; run the database migration to enable review analytics.");
+      }
     }
     const averageRating = allReviews.length ? allReviews.reduce((sum, review) => sum + review.rating, 0) / allReviews.length : 0;
 

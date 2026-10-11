@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const quantity = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
 
-export function TransactionHistory({ portfolio }: { portfolio: Portfolio | null }) {
+export function TransactionHistory({ portfolio, loading }: { portfolio: Portfolio | null; loading: boolean }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"asc" | "desc" | null>(null);
   const filtered = (portfolio?.holdings ?? []).filter((holding) =>
@@ -24,7 +25,7 @@ export function TransactionHistory({ portfolio }: { portfolio: Portfolio | null 
     <Card className="bg-transparent ring-0">
       <CardHeader className="flex flex-wrap items-center justify-between gap-4">
         <CardTitle className="text-xl">Holdings</CardTitle>
-        <Input aria-label="Search by token name, symbol, or mint" placeholder="Search token or mint" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full sm:w-64" />
+        <Input disabled={loading} aria-label="Search by token name, symbol, or mint" placeholder="Search token or mint" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full sm:w-64" />
       </CardHeader>
       <CardContent>
         <Table aria-label="Holdings">
@@ -41,7 +42,15 @@ export function TransactionHistory({ portfolio }: { portfolio: Portfolio | null 
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((holding) => (
+            {loading && Array.from({ length: 3 }, (_, index) => (
+              <TableRow key={`holdings-skeleton-${index}`} className="border-0">
+                <TableCell><div className="flex items-center gap-3"><Skeleton className="size-10 rounded-full" /><div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-14" /></div></div></TableCell>
+                <TableCell><Skeleton className="ml-auto h-4 w-20" /></TableCell>
+                <TableCell><Skeleton className="ml-auto h-4 w-24" /></TableCell>
+                <TableCell><Skeleton className="ml-auto h-4 w-28" /></TableCell>
+              </TableRow>
+            ))}
+            {!loading && filtered.map((holding) => (
               <TableRow key={holding.mint} className="border-0 hover:bg-transparent">
                 <TableCell>
                   <div className="flex items-center gap-3">
@@ -59,7 +68,7 @@ export function TransactionHistory({ portfolio }: { portfolio: Portfolio | null 
                 <TableCell className="max-w-32 truncate text-right font-mono text-xs text-muted-foreground" title={holding.mint}>{holding.mint}</TableCell>
               </TableRow>
             ))}
-            {filtered.length === 0 ? <TableRow className="border-0 hover:bg-transparent"><TableCell colSpan={4} className="h-24 text-center text-muted-foreground">{portfolio ? "No token holdings found." : "Loading wallet holdings…"}</TableCell></TableRow> : null}
+            {!loading && filtered.length === 0 ? <TableRow className="border-0 hover:bg-transparent"><TableCell colSpan={4} className="h-24 text-center text-muted-foreground">No token holdings found.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </CardContent>

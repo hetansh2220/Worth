@@ -10,11 +10,14 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
+    "@coral-xyz/anchor": "^0.31.1",
+    "@meteora-ag/dynamic-bonding-curve-sdk": "1.5.13",
     "@phosphor-icons/react": "^2.1.10",
     "@privy-io/react-auth": "^2.25.0",
     "@shadcn/react": "^0.3.1",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
+    "bn.js": "^5.2.5",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "next": "16.4.0",
@@ -28,6 +31,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@types/bn.js": "^5.2.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

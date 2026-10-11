@@ -37,12 +37,20 @@ export function usePortfolio() {
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
-    const interval = window.setInterval(() => void refresh(), 15_000);
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const interval = window.setInterval(refreshIfVisible, 60_000);
     const handlePortfolioUpdated = () => { void refresh(); };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
     window.addEventListener("worth:portfolio-updated", handlePortfolioUpdated);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener("worth:portfolio-updated", handlePortfolioUpdated);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [refresh]);
 
