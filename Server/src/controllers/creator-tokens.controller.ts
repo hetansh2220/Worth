@@ -44,6 +44,87 @@ const prepareSwapSchema = z.object({
 });
 const submitSwapSchema = z.object({ signedTransaction: z.string().min(20) });
 
+const chartRangeSchema = z.enum(["1d", "7d", "30d"]).default("1d");
+
+function tokenBalanceAtAddress(
+  balances: Array<{ accountIndex: number; uiTokenAmount: { amount: string } }> | null | undefined,
+  accountKeys: Array<{ pubkey: PublicKey }>,
+  address: string,
+) {
+  if (!balances) return null;
+  const balance = balances.find((item) => accountKeys[item.accountIndex]?.pubkey.toBase58() === address);
+  return balance ? BigInt(balance.uiTokenAmount.amount) : null;
+}
+
+export async function getCreatorTokenChart(c: Context<AppEnv>) {
+  const username = c.req.param("username");
+  if (!username) return c.json({ success: false, message: "Username is required" }, 400);
+
+  try {
+    const [creator] = await db.select().from(users).where(eq(users.username, username)).limit(1);
+    if (!creator?.poolAddress || !creator.token) {
+      return c.json({ success: false, message: "Creator trading pool is unavailable" }, 404);
+    }
+
+    const range = chartRangeSchema.parse(c.req.query("range"));
+    const connection = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+    const client = new DynamicBondingCurveClient(connection, "confirmed");
+    const pool = await client.state.getPool(new PublicKey(creator.poolAddress));
+    if (!pool) return c.json({ success: false, message: "Creator pool was not found" }, 404);
+
+    const baseReserve = Number(pool.poolState.baseReserve.toString());
+    const quoteReserve = Number(pool.poolState.quoteReserve.toString());
+    if (!Number.isFinite(baseReserve) || !Number.isFinite(quoteReserve) || baseReserve <= 0) {
+      return c.json({ success: false, message: "Creator pool reserves are unavailable" }, 409);
+    }
+
+    // Both the creator token and Devnet USDC use six decimals. The decimal
+    // adjustment therefore cancels out and reserve ratio is the USDC price.
+    const price = quoteReserve / baseReserve;
+
+    const rangeDays = range === "1d" ? 1 : range === "7d" ? 7 : 30;
+    const cutoff = Math.floor(Date.now() / 1000) - rangeDays * 24 * 60 * 60;
+    const signatures = await connection.getSignaturesForAddress(new PublicKey(creator.poolAddress), { limit: 500 }, "confirmed");
+    const historicalSignatures = signatures
+      .filter((item) => item.blockTime !== null && item.blockTime !== undefined && item.blockTime >= cutoff)
+      .map((item) => item.signature);
+    const transactions = await connection.getParsedTransactions(historicalSignatures, {
+      commitment: "confirmed",
+      maxSupportedTransactionVersion: 0,
+    });
+    const baseVault = pool.poolState.baseVault.toBase58();
+    const quoteVault = pool.poolState.quoteVault.toBase58();
+    const points = transactions
+      .flatMap((transaction, index) => {
+        if (!transaction?.meta || transaction.blockTime === null || transaction.blockTime === undefined) return [];
+        const accountKeys = transaction.transaction.message.accountKeys;
+        const postBase = tokenBalanceAtAddress(transaction.meta.postTokenBalances, accountKeys, baseVault);
+        const postQuote = tokenBalanceAtAddress(transaction.meta.postTokenBalances, accountKeys, quoteVault);
+        if (postBase === null || postQuote === null || postBase <= 0n || !historicalSignatures[index]) return [];
+        const pointPrice = Number(postQuote) / Number(postBase);
+        return Number.isFinite(pointPrice) && pointPrice > 0
+          ? [{ time: transaction.blockTime * 1000, price: pointPrice }]
+          : [];
+      })
+      .sort((a, b) => a.time - b.time)
+      .slice(-120);
+
+    return c.json({
+      success: true,
+      username: creator.username,
+      token: creator.token,
+      poolAddress: creator.poolAddress,
+      price,
+      timestamp: Date.now(),
+      range,
+      points,
+    }, 200);
+  } catch (error) {
+    console.error("Get creator token chart error:", error);
+    return c.json({ success: false, message: "Failed to load creator token chart" }, 500);
+  }
+}
+
 export async function submitCreatorTokenSwap(c: Context<AppEnv>) {
   const parsed = submitSwapSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ success: false, message: "Invalid signed transaction" }, 400);
@@ -103,11 +184,36 @@ export async function prepareCreatorTokenSwap(c: Context<AppEnv>) {
         message: "This creator pool has no USDC liquidity. Create a new pool with initial liquidity before trading.",
       }, 409);
     }
+    const baseMint = poolState.poolState.baseMint;
+    const inputMint = parsed.data.side === "sell" ? baseMint : USDC_DEVNET;
+    const inputAta = getAssociatedTokenAddressSync(inputMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+    const inputBalance = await connection.getTokenAccountBalance(inputAta, "confirmed").catch(() => null);
+    const requestedAmount = BigInt(parsed.data.amountIn);
+    if (!inputBalance) {
+      return c.json({
+        success: false,
+        message: `Your wallet has no input token account for ${inputMint.toBase58()}.`,
+        walletAddress,
+        inputMint: inputMint.toBase58(),
+      }, 400);
+    }
+    if (BigInt(inputBalance.value.amount) < requestedAmount) {
+      return c.json({
+        success: false,
+        message: `Insufficient ${parsed.data.side === "sell" ? "creator token" : "USDC"} balance. Wallet ${walletAddress} has ${inputBalance.value.uiAmountString}, but this trade requires ${inputBalance.value.uiAmountString === "0" ? parsed.data.amountIn : "more than the available balance"}.`,
+        walletAddress,
+        inputMint: inputMint.toBase58(),
+        available: inputBalance.value.uiAmountString,
+        requestedBaseUnits: parsed.data.amountIn,
+      }, 400);
+    }
     console.log("Swap prepare diagnostics", {
       walletAddress,
       creatorUsername: parsed.data.creatorUsername,
       poolAddress: poolAddress.toBase58(),
-      baseMint: poolState.poolState.baseMint.toBase58(),
+      baseMint: baseMint.toBase58(),
+      inputMint: inputMint.toBase58(),
+      inputBalance: inputBalance.value.uiAmountString,
       quoteReserve: poolState.poolState.quoteReserve.toString(),
       hasSwap: poolState.poolState.hasSwap,
       side: parsed.data.side,
@@ -125,7 +231,7 @@ export async function prepareCreatorTokenSwap(c: Context<AppEnv>) {
     const { blockhash } = await connection.getLatestBlockhash("confirmed");
     transaction.feePayer = owner;
     transaction.recentBlockhash = blockhash;
-    const creatorTokenMint = new PublicKey(creator.token);
+    const creatorTokenMint = baseMint;
     const creatorTokenAta = getAssociatedTokenAddressSync(creatorTokenMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
     const usdcAta = getAssociatedTokenAddressSync(USDC_DEVNET, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
     const ataInstructions = [

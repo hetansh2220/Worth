@@ -1,4 +1,4 @@
-import { tokens } from "@/components/home/crypto-data";
+import type { Portfolio } from "@/api/portfolio";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
@@ -9,14 +9,7 @@ const priceFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
-const changeFormatter = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  signDisplay: "always",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-export function CryptoWatchlist() {
+export function CryptoWatchlist({ portfolio }: { portfolio: Portfolio | null }) {
   return (
     <Card>
       <CardHeader>
@@ -25,12 +18,12 @@ export function CryptoWatchlist() {
       <CardContent>
         <Table aria-label="Watchlist" className="border-separate border-spacing-0">
           <TableBody>
-            {tokens.map((token) => (
-              <TableRow key={token.symbol} className="border-0 hover:bg-transparent hover:[&>td]:bg-muted/50">
+            {portfolio?.holdings.slice(0, 5).map((token) => (
+              <TableRow key={token.mint} className="border-0 hover:bg-transparent hover:[&>td]:bg-muted/50">
                 <TableCell className="rounded-l-md">
                   <div className="flex items-center gap-3">
                     <Avatar>
-                      <AvatarImage src={token.image} alt={`${token.name} logo`} />
+                      <AvatarImage src={token.image || undefined} alt={`${token.name} logo`} />
                       <AvatarFallback>{token.symbol}</AvatarFallback>
                     </Avatar>
                     <div>
@@ -40,13 +33,12 @@ export function CryptoWatchlist() {
                   </div>
                 </TableCell>
                 <TableCell className="rounded-r-md text-right">
-                  <p className="font-medium tabular-nums">{priceFormatter.format(token.price)}</p>
-                  <p className={`text-xs tabular-nums ${token.change > 0 ? "text-emerald-400" : token.change < 0 ? "text-red-400" : "text-muted-foreground"}`}>
-                    {changeFormatter.format(token.change / 100)}
-                  </p>
+                  <p className="font-medium tabular-nums">{priceFormatter.format(token.value)}</p>
+                  <p className="text-xs tabular-nums text-muted-foreground">{token.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })} {token.symbol}</p>
                 </TableCell>
               </TableRow>
             ))}
+            {!portfolio?.holdings.length && <TableRow><TableCell className="py-8 text-center text-sm text-muted-foreground">No token holdings found.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </CardContent>

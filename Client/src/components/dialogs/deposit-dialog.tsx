@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSolanaWallets } from "@privy-io/react-auth/solana";
 import {
   ArrowDownLeftIcon,
   CheckIcon,
@@ -68,12 +69,20 @@ function DepositQrCode({ address }: { address: string }) {
 }
 
 export function DepositDialog({ address }: { address?: string }) {
+  const { wallets, ready: walletsReady } = useSolanaWallets();
+  const walletAddress = useMemo(() => {
+    if (address && wallets.some((wallet) => wallet.address === address)) {
+      return address;
+    }
+    return wallets[0]?.address ?? address;
+  }, [address, wallets]);
+  const addressLoading = !walletsReady && !walletAddress;
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
   const id = useId();
   async function copyAddress() {
-    if (!address) return;
+    if (!walletAddress) return;
     try {
-      await navigator.clipboard.writeText(address);
+      await navigator.clipboard.writeText(walletAddress);
       setStatus("copied");
     } catch {
       setStatus("error");
@@ -111,12 +120,12 @@ export function DepositDialog({ address }: { address?: string }) {
           </DialogDescription>
         </DialogHeader>
         <div className="flex justify-center py-3">
-          {address ? (
-            <DepositQrCode key={address} address={address} />
+          {walletAddress ? (
+            <DepositQrCode key={walletAddress} address={walletAddress} />
           ) : (
             <div className="flex size-56 flex-col items-center justify-center gap-3 rounded-lg bg-muted p-4 text-center text-muted-foreground">
               <QrCodeIcon size={40} aria-hidden="true" />
-              <p>Deposit address not connected yet.</p>
+              <p>{addressLoading ? "Loading wallet address…" : "Deposit address not connected yet."}</p>
             </div>
           )}
         </div>
@@ -128,7 +137,7 @@ export function DepositDialog({ address }: { address?: string }) {
             <Input
               id={id}
               readOnly
-              value={address ?? ""}
+              value={walletAddress ?? ""}
               placeholder="Address unavailable"
               className="min-w-0 flex-1"
             />
@@ -136,7 +145,7 @@ export function DepositDialog({ address }: { address?: string }) {
               variant="outline"
               className="size-10"
               aria-label="Copy Solana address"
-              disabled={!address}
+              disabled={!walletAddress}
               onClick={copyAddress}
             >
               {status === "copied" ? (

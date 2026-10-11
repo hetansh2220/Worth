@@ -21,4 +21,5 @@ export const usersApi = {
     return apiFetch<UserResponse>("/users", { method: "POST", body: form }, token).then((result) => result.user);
   },
   update: (input: UpdateUserInput, token: string) => apiFetch<UserResponse>("/users/me", { method: "PATCH", body: JSON.stringify(input) }, token).then((result) => result.user),
+  syncWallet: (walletAddress: string, token: string) => apiFetch<UserResponse>("/users/me/wallet", { method: "PATCH", body: JSON.stringify({ walletAddress }) }, token).then((result) => result.user),
 };

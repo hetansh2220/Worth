@@ -19,9 +19,9 @@ export function ServiceCard({ type }: ServiceCardProps) {
   const [active, setActive] = useState(true);
   const [notice, setNotice] = useState("");
   const isDms = type === "dms";
-  const [pricing, setPricing] = useState<ServicePricing>({ unit: isDms ? "usdc" : "minutes", amount: isDms ? 1 : 25 });
+  const [pricing, setPricing] = useState<ServicePricing>({ unit: isDms ? "token" : "minutes", amount: isDms ? 1 : 25 });
   const [loading, setLoading] = useState(true);
-  const priceLabel = `${pricing.unit === "usdc" ? `${pricing.amount} USDC` : pricing.unit === "token" ? "Creator token" : `${pricing.amount} ${pricing.amount === 1 ? "minute" : "minutes"}`}`;
+  const priceLabel = `${pricing.unit === "token" ? `${pricing.amount} creator token${pricing.amount === 1 ? "" : "s"}` : `${pricing.amount} ${pricing.amount === 1 ? "minute" : "minutes"}`}`;
   const actionClass = "h-10 w-full rounded-lg border-border bg-transparent bg-none shadow-none dark:border-border dark:bg-transparent";
   const Icon = isDms ? ChatCircleDotsIcon : ChatsTeardropIcon;
 
@@ -35,7 +35,7 @@ export function ServiceCard({ type }: ServiceCardProps) {
         if (cancelled) return;
         const market = result.market;
         setPricing({
-          unit: market.accessRule === "holders" ? "holders" : market.accessRule === "minutes" ? "minutes" : market.paymentType === "token" ? "token" : "usdc",
+          unit: market.accessRule === "holders" ? "holders" : market.accessRule === "minutes" ? "minutes" : "token",
           amount: market.accessRule === "holders" ? 1 : Number(market.priceAmount ?? 1),
         });
       } catch {
@@ -54,7 +54,7 @@ export function ServiceCard({ type }: ServiceCardProps) {
       const token = await getAccessToken();
       if (!token) throw new Error("Authentication token unavailable.");
       const accessRule: AccessRule = next.unit === "holders" ? "holders" : next.unit === "minutes" ? "minutes" : "fixed";
-      const paymentType: PaymentType = next.unit === "token" ? "token" : "usdc";
+      const paymentType: PaymentType = isDms ? "token" : next.unit === "token" ? "token" : "usdc";
       await updateMarket({ marketType: isDms ? "dm" : "group", paymentType, accessRule, priceAmount: accessRule === "holders" ? undefined : next.amount }, token);
       setNotice("Pricing saved.");
     } catch (cause) {

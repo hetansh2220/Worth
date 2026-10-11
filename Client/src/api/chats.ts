@@ -1,0 +1,50 @@
+import { apiFetch } from "@/lib/api-client";
+
+export type ChatMember = {
+  user: { id: string; username: string; avatar: string; bio: string };
+  joinedAt: string;
+  lastReadAt: string | null;
+};
+
+export type Chat = {
+  id: string;
+  type: "DM" | "GROUP";
+  admin: string;
+  creatorId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  unreadCount?: number;
+  lastReadAt?: string | null;
+  members: ChatMember[];
+};
+
+export type ServerChatMessage = {
+  id: string;
+  chatId: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  sender: { id: string; username: string; avatar: string };
+};
+
+export function createDmChat(token: string, input: { userId: string }) {
+  return apiFetch<{ success: true; chat: Chat }>("/chats/dm", { method: "POST", body: JSON.stringify(input) }, token);
+}
+
+export function getMyChats(token: string) {
+  return apiFetch<{ success: true; chats: Chat[] }>("/chats", {}, token);
+}
+
+export function getChatMessages(token: string, chatId: string) {
+  return apiFetch<{ success: true; messages: ServerChatMessage[] }>(`/chats/${chatId}/messages?limit=100`, {}, token);
+}
+
+export function sendChatMessage(token: string, chatId: string, content: string) {
+  return apiFetch<{ success: true; chatMessage: ServerChatMessage }>(
+    `/chats/${chatId}/messages`,
+    { method: "POST", body: JSON.stringify({ content }) },
+    token,
+  );
+}

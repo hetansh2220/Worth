@@ -16,7 +16,7 @@ export default function CreateMarketPage() {
   const { getAccessToken } = usePrivy();
   const { user } = useCurrentUser();
   const [marketType, setMarketType] = useState<MarketType>("dm");
-  const [dmPricing, setDmPricing] = useState<ServicePricing>({ unit: "usdc", amount: 1 });
+  const [dmPricing, setDmPricing] = useState<ServicePricing>({ unit: "token", amount: 1 });
   const [groupPricing, setGroupPricing] = useState<ServicePricing>({ unit: "holders", amount: 1 });
   const [pricingOpen, setPricingOpen] = useState(false);
   const [dmConfigured, setDmConfigured] = useState(false);
@@ -53,7 +53,7 @@ export default function CreateMarketPage() {
       if (!dmConfigured || !groupConfigured) throw new Error("Configure both Direct messages and Private community before creating your market.");
       const token = await getAccessToken();
       if (!token) throw new Error("Authentication token unavailable.");
-      const toInput = (type: MarketType, value: ServicePricing): MarketInput => ({ marketType: type, paymentType: type === "group" ? "token" : value.unit === "token" ? "token" : "usdc", accessRule: value.unit === "holders" ? "holders" : value.unit === "minutes" ? "minutes" : "fixed", priceAmount: value.unit === "holders" ? undefined : value.amount });
+      const toInput = (type: MarketType, value: ServicePricing): MarketInput => ({ marketType: type, paymentType: type === "group" || type === "dm" ? "token" : value.unit === "token" ? "token" : "usdc", accessRule: value.unit === "holders" ? "holders" : value.unit === "minutes" ? "minutes" : "fixed", priceAmount: value.unit === "holders" ? undefined : value.amount });
       const inputs = [toInput("dm", dmPricing), toInput("group", groupPricing)];
       if (user.xConnected !== true) {
         localStorage.setItem("worth:pending-market", JSON.stringify(inputs));

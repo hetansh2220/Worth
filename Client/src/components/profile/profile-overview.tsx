@@ -29,8 +29,9 @@ function AccessCard({ icon, title, description, children }: {
   );
 }
 
-export function ProfileOverview({ username, minutePrice = 0.12, messagePrice = 10, requiredMinutes = 100, memberCount }: {
+export function ProfileOverview({ username, creatorId, minutePrice = 0.12, messagePrice = 10, requiredMinutes = 100, memberCount }: {
   username: string;
+  creatorId: string;
   minutePrice?: number;
   messagePrice?: number;
   requiredMinutes?: number;
@@ -42,7 +43,7 @@ export function ProfileOverview({ username, minutePrice = 0.12, messagePrice = 1
         <h2 id="profile-overview-heading" className="text-2xl font-medium">Get access to {username}</h2>
         <p className="text-base text-muted-foreground">Use your purchased minutes to connect with {username}</p>
       </div>
-      <DirectMessageDialog username={username} minutePrice={minutePrice} messagePrice={messagePrice}>
+      <DirectMessageDialog username={username} creatorId={creatorId} minutePrice={minutePrice} messagePrice={messagePrice}>
       <AccessCard
         icon={<ChatCircleDotsIcon size={26} aria-hidden="true" />}
         title="Direct Message"

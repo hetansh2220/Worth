@@ -45,8 +45,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
           <ProfileHeader username={username} name={profile?.displayName ?? username} imageSrc={profile?.avatar} bio={profile?.bio} contractAddress={profile?.token ?? undefined} xUsername={profile?.xConnected ? profile.xUsername ?? undefined : undefined} />
-          <ProfileTradingChart />
-          <ProfileOverview username={username} messagePrice={Number(dmMarket?.priceAmount ?? 0)} requiredMinutes={Number(groupMarket?.priceAmount ?? 0)} />
+          <ProfileTradingChart username={username} />
+          <ProfileOverview creatorId={profile?.id ?? ""} username={username} messagePrice={Number(dmMarket?.priceAmount ?? 0)} requiredMinutes={Number(groupMarket?.priceAmount ?? 0)} />
         </div>
         <div className="min-w-0 space-y-6">
           <ProfileTradingPanel username={username} />

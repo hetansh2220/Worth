@@ -8,7 +8,7 @@ import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, Att
 
 export type ChatAttachment = { id: string; name: string; size: number };
 
-export function ChatComposer({ onSend }: { onSend: (text: string, attachments: ChatAttachment[]) => void }) {
+export function ChatComposer({ onSend, onError }: { onSend: (text: string, attachments: ChatAttachment[]) => void | Promise<void>; onError?: (error: unknown) => void }) {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -16,9 +16,12 @@ export function ChatComposer({ onSend }: { onSend: (text: string, attachments: C
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!text.trim() && attachments.length === 0) return;
-    onSend(text.trim(), attachments);
-    setText("");
-    setAttachments([]);
+    void Promise.resolve(onSend(text.trim(), attachments))
+      .then(() => {
+        setText("");
+        setAttachments([]);
+      })
+      .catch((error) => onError?.(error));
   }
 
   return (

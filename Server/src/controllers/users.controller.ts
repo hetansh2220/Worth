@@ -8,6 +8,10 @@ import { createUserSchema, updateUserSchema, users } from "../db/schema";
 import type { AppEnv } from "../types/app";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function signXState(value: string) {
   const secret = process.env.X_STATE_SECRET ?? process.env.X_CLIENT_SECRET;
   if (!secret) throw new Error("X_STATE_SECRET is not configured");
@@ -512,5 +516,28 @@ export async function updateUser(c: Context<AppEnv>) {
       },
       500
     );
+  }
+}
+
+export async function syncWallet(c: Context<AppEnv>) {
+  const body = await c.req.json().catch(() => null) as { walletAddress?: unknown } | null;
+  const walletAddress = typeof body?.walletAddress === "string" ? body.walletAddress.trim() : "";
+  if (!walletAddress) return c.json({ success: false, message: "Wallet address is required" }, 400);
+
+  try {
+    const privyUser = await (await import("../lib/privy")).privy.users()._get(c.get("privyUserId"));
+    const linkedWallet = privyUser.linked_accounts.find((account) =>
+      isRecord(account) && account.type === "wallet" && account.chain_type === "solana" && account.address === walletAddress,
+    );
+    if (!linkedWallet) return c.json({ success: false, message: "Wallet is not linked to this Privy account" }, 403);
+
+    const [updatedUser] = await db.update(users)
+      .set({ walletAddress, updatedAt: new Date() })
+      .where(eq(users.privyUserId, c.get("privyUserId")))
+      .returning();
+    return c.json({ success: true, user: updatedUser }, 200);
+  } catch (error) {
+    console.error("Sync wallet error:", error);
+    return c.json({ success: false, message: "Failed to sync wallet" }, 500);
   }
 }

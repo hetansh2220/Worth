@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { prepareSwap, submitSwap } from "@/api/trading";
+import { usersApi } from "@/api/users";
 
 export function ProfileTradingPanel({
   username,
@@ -110,9 +111,10 @@ export function ProfileTradingPanel({
                 if (!token)
                   throw new Error("Please connect your wallet first.");
                 console.log("Trade auth ready", { hasAccessToken: true, username, side });
-                const inputBaseUnits = Math.round(
-                  numericAmount * 1_000_000,
-                ).toString();
+                // A buy is paid in USDC. When the panel is in minutes mode,
+                // convert the requested minutes to its USD/USDC price first.
+                const inputAmount = side === "buy" ? usd : numericAmount;
+                const inputBaseUnits = Math.round(inputAmount * 1_000_000).toString();
                 const prepared = await prepareSwap(token, {
                   creatorUsername: username,
                   side: side as "buy" | "sell",
@@ -123,11 +125,10 @@ export function ProfileTradingPanel({
                 const transaction = Transaction.from(
                   Buffer.from(prepared.transaction, "base64"),
                 );
-                const solanaWallet = wallets.find(
-                  () => true,
-                );
+                const profile = await usersApi.getMe(token);
+                const solanaWallet = wallets.find((wallet) => wallet.address === profile.walletAddress);
                 if (!walletsReady || !solanaWallet) {
-                  throw new Error("Privy Solana wallet is not ready. Please log in again.");
+                  throw new Error("Your saved Privy Solana wallet is not available. Please reconnect the wallet.");
                 }
                 console.log("Trade wallet check", {
                   privyWallet: solanaWallet.address,
@@ -154,6 +155,7 @@ export function ProfileTradingPanel({
                   Buffer.from(signed.serialize()).toString("base64"),
                 );
                 console.log("Trade submitted", submitted);
+                window.dispatchEvent(new Event("worth:portfolio-updated"));
                 setWalletNotice(
                   `Trade confirmed: ${submitted.signature.slice(0, 8)}…`,
                 );

@@ -19,7 +19,7 @@ type MetricChartProps = {
 
 export function MetricChart({ title, value, description, config: chartConfig, periods }: MetricChartProps) {
   return (
-    <Tabs defaultValue="daily" className="gap-6">
+    <Tabs defaultValue={periods[0]?.value} className="gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
           <h2 className="font-heading text-[32px] font-medium leading-[1.13] tracking-[-1px]">{title}</h2>

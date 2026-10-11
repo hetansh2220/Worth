@@ -26,7 +26,7 @@ export function ServicePricingDialog({ type, value, onSave, triggerClassName, op
   const [amount, setAmount] = useState(String(value.amount));
   const id = useId();
   const isGroup = type === "group";
-  const options: ServicePricing["unit"][] = isGroup ? ["holders", "minutes"] : ["usdc", "token"];
+  const options: ServicePricing["unit"][] = isGroup ? ["holders", "minutes"] : ["token"];
   const valid = unit === "holders" || (Number.isFinite(Number(amount)) && Number(amount) >= (isGroup ? 1 : unit === "token" ? 1 : 0.01));
 
   return (
@@ -38,7 +38,7 @@ export function ServicePricingDialog({ type, value, onSave, triggerClassName, op
             <DialogTitle className="text-xl">{isGroup ? "Add group chat option" : "Edit direct message pricing"}</DialogTitle>
             <DialogClose render={<Button variant="ghost" size="icon" className="size-9 rounded-lg border border-border" />} aria-label="Close"><XIcon className="size-5" aria-hidden="true" /></DialogClose>
           </div>
-          <DialogDescription className="text-sm">{isGroup ? "Choose how you want to price your group chat." : "Set your price in fixed USDC or fixed minutes."}</DialogDescription>
+          <DialogDescription className="text-sm">{isGroup ? "Choose how you want to price your group chat." : "Set the number of creator tokens required for each message."}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => {
           event.preventDefault();
@@ -58,15 +58,15 @@ export function ServicePricingDialog({ type, value, onSave, triggerClassName, op
                     {value.unit === option && <Badge variant="secondary" className="h-auto rounded-full px-2 py-1">Current pricing option</Badge>}
                   </div>
                   <div className="space-y-1">
-                    <p className="text-base font-medium">{isGroup ? option === "holders" ? "All holders" : "Specify Minutes" : option === "usdc" ? "Fixed USDC" : "Creator token"}</p>
-                    <p className="text-muted-foreground">{isGroup ? option === "holders" ? "Free for minute holders that hold at least 1 minute" : "Set the minimum minutes required for users to join your group chat" : option === "usdc" ? "Set a fixed amount in USDC." : "Users pay with your creator token."}</p>
+                    <p className="text-base font-medium">{isGroup ? option === "holders" ? "All holders" : "Specify Minutes" : "Creator token"}</p>
+                    <p className="text-muted-foreground">{isGroup ? option === "holders" ? "Free for minute holders that hold at least 1 minute" : "Set the minimum minutes required for users to join your group chat" : "Users pay this amount in your creator token."}</p>
                   </div>
                 </label>
               );
             })}
           </fieldset>
           {unit !== "holders" && <div className="grid gap-2 text-sm">
-            <label htmlFor={id}>{isGroup ? "Minimum minutes to hold" : unit === "usdc" ? "Amount (USDC)" : "Amount (creator token)"}</label>
+            <label htmlFor={id}>{isGroup ? "Minimum minutes to hold" : "Amount (creator token)"}</label>
             <Input id={id} type="number" inputMode="decimal" required min={isGroup || unit === "token" ? "1" : "0.01"} step="0.01" placeholder="Enter amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
           </div>}
           <Button type="submit" disabled={!valid} className="h-11 w-full text-base">Save changes</Button>

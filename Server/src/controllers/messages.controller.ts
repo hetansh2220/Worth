@@ -1,9 +1,9 @@
 import type { Context } from "hono";
-import { and, asc, desc, eq, gt, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../db";
-import { messages, users } from "../db/schema";
+import { chatMembers, chats, markets, messages, users } from "../db/schema";
 import {
   createChatMessage,
   deleteChatMessage,
@@ -43,6 +43,19 @@ function getDateQuery(c: Context<AppEnv>, name: "before" | "after") {
 
 function getMessageId(c: Context<AppEnv>) {
   return z.string().uuid().safeParse(c.req.param("messageId"));
+}
+
+async function canSendDmMessage(chatId: string, userId: string) {
+  const [chat] = await db.select({ type: chats.type }).from(chats).where(eq(chats.id, chatId)).limit(1);
+  if (!chat || chat.type !== "DM") return true;
+  const members = await db.select({ userId: chatMembers.userId }).from(chatMembers).where(eq(chatMembers.chatId, chatId));
+  const memberIds = members.map((member) => member.userId);
+  const [creatorMarket] = await db.select({ userId: markets.userId }).from(markets)
+    .where(and(eq(markets.marketType, "dm"), inArray(markets.userId, memberIds))).limit(1);
+  if (creatorMarket?.userId === userId) return true;
+  // A buyer's one paid message is created by the escrow submit endpoint.
+  // Never allow the buyer to send another message through the normal chat API.
+  return false;
 }
 
 async function getMessageOwner(messageId: string, chatId: string) {
@@ -145,6 +158,10 @@ export async function sendMessage(c: Context<AppEnv>) {
       },
       429
     );
+  }
+
+  if (!(await canSendDmMessage(c.get("chatId"), c.get("currentUserId")))) {
+    return c.json({ success: false, message: "Paid DM messages must be sent through the creator's DM dialog" }, 402);
   }
 
   try {

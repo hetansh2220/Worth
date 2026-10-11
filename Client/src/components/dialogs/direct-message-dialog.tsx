@@ -1,13 +1,20 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import { usePrivy } from "@privy-io/react-auth";
+import { useSignTransaction, useSolanaWallets } from "@privy-io/react-auth/solana";
+import { Connection, PublicKey, Transaction } from "@solana/web3.js";
 import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { createDmChat } from "@/api/chats";
+import { prepareDmPayment, submitDmPayment } from "@/api/dm-requests";
+import { usersApi } from "@/api/users";
 
-export function DirectMessageDialog({ username, minutePrice, messagePrice, minutesOwned = 0, children }: {
+export function DirectMessageDialog({ username, creatorId, minutePrice, messagePrice, minutesOwned = 0, children }: {
   username: string;
+  creatorId: string;
   minutePrice: number;
   messagePrice: number;
   minutesOwned?: number;
@@ -15,6 +22,10 @@ export function DirectMessageDialog({ username, minutePrice, messagePrice, minut
 }) {
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const { getAccessToken } = usePrivy();
+  const { wallets, ready: walletsReady } = useSolanaWallets();
+  const { signTransaction } = useSignTransaction();
   const id = useId();
   const requiredMinutes = minutePrice > 0 ? Math.ceil(messagePrice / minutePrice * 100) / 100 : null;
 
@@ -37,10 +48,93 @@ export function DirectMessageDialog({ username, minutePrice, messagePrice, minut
           </div>
           <DialogDescription className="sr-only">Compose a direct message and review the price in minutes.</DialogDescription>
         </DialogHeader>
-        <form className="space-y-5" onSubmit={(event) => {
+        <form className="space-y-5" onSubmit={async (event) => {
           event.preventDefault();
+          console.log("DM dialog submit clicked", {
+            creatorId,
+            username,
+            messageLength: message.trim().length,
+          });
           if (!message.trim()) return;
-          setNotice("Messaging is not connected yet. Your message has not been sent.");
+          setSubmitting(true);
+          setNotice("");
+          try {
+            const token = await getAccessToken();
+            if (!token || !walletsReady) throw new Error("Your Privy Solana wallet is not ready.");
+            const profile = await usersApi.getMe(token);
+            console.info("DM payment started", {
+              creatorId,
+              chatTarget: username,
+              savedWallet: profile.walletAddress,
+              linkedWallets: wallets.map((wallet) => wallet.address),
+            });
+            const connection = new Connection(process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+            const usdcMint = new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+            const fundedWallet = (await Promise.all(wallets.map(async (candidate) => {
+              try {
+                const accounts = await connection.getParsedTokenAccountsByOwner(new PublicKey(candidate.address), { mint: usdcMint });
+                const balance = accounts.value.reduce((total, account) => total + Number(account.account.data.parsed.info.tokenAmount.uiAmountString ?? "0"), 0);
+                return balance >= messagePrice ? candidate : null;
+              } catch {
+                return null;
+              }
+            }))).find(Boolean);
+            const wallet = fundedWallet ?? wallets.find((item) => item.address === profile.walletAddress);
+            if (!wallet) throw new Error(`Your saved wallet ${profile.walletAddress} is not available in Privy.`);
+            if (wallet.address !== profile.walletAddress) await usersApi.syncWallet(wallet.address, token);
+            console.info("DM payment wallet selected", {
+              wallet: wallet.address,
+              syncedProfileWallet: wallet.address !== profile.walletAddress,
+            });
+            const chat = await createDmChat(token, { userId: creatorId });
+            const prepared = await prepareDmPayment(token, { chatId: chat.chat.id, creatorId, content: message.trim() });
+            console.info("DM escrow prepared", {
+              chatId: chat.chat.id,
+              orderId: prepared.orderId,
+              requestPda: prepared.requestPda,
+              escrowTokenAccount: prepared.escrowTokenAccount,
+              paymentMint: prepared.paymentMint,
+              amount: prepared.amount,
+              expiresAt: prepared.expiresAt,
+            });
+            const transaction = Transaction.from(Buffer.from(prepared.transaction, "base64"));
+            if (transaction.feePayer?.toBase58() !== wallet.address) throw new Error("Transaction payer does not match your active wallet.");
+            const signed = await signTransaction({
+              transaction,
+              connection,
+              address: wallet.address,
+            });
+            console.info("DM escrow transaction signed", {
+              feePayer: transaction.feePayer?.toBase58(),
+              wallet: wallet.address,
+            });
+            const submitted = await submitDmPayment(token, {
+              signedTransaction: Buffer.from(signed.serialize()).toString("base64"),
+              chatId: chat.chat.id,
+              creatorId,
+              content: message.trim(),
+              orderId: prepared.orderId,
+              requestPda: prepared.requestPda,
+              escrowTokenAccount: prepared.escrowTokenAccount,
+              paymentMint: prepared.paymentMint,
+              amount: prepared.amount,
+              expiresAt: prepared.expiresAt,
+            });
+            console.info("DM escrow submitted", {
+              chatId: chat.chat.id,
+              requestPda: prepared.requestPda,
+              escrowTokenAccount: prepared.escrowTokenAccount,
+              signature: submitted.signature,
+            });
+            window.dispatchEvent(new CustomEvent("worth:chat-updated", { detail: { chatId: chat.chat.id } }));
+            setMessage("");
+            setNotice("Payment confirmed. Your message was sent.");
+          } catch (error) {
+            console.error("DM payment failed", error);
+            setNotice(error instanceof Error ? error.message : "Could not send the paid message.");
+          } finally {
+            setSubmitting(false);
+          }
         }}>
           <div className="relative">
             <label htmlFor={id} className="sr-only">Message for {username}</label>
@@ -58,7 +152,7 @@ export function DirectMessageDialog({ username, minutePrice, messagePrice, minut
             </div>
           </dl>
           {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-          <Button type="submit" className="h-11 w-full text-base" disabled={!message.trim() || requiredMinutes === null}>Submit</Button>
+          <Button type="submit" className="h-11 w-full text-base" disabled={!message.trim() || requiredMinutes === null || submitting}>{submitting ? "Confirming…" : "Submit"}</Button>
         </form>
       </DialogContent>
     </Dialog>
