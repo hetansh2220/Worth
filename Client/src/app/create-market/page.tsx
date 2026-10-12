@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
-import { ArrowLeftIcon, ChatCircleDotsIcon, UsersThreeIcon } from "@phosphor-icons/react";
+import { ChatCircleDotsIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/users";
 import { createMarket, type MarketType, type PaymentType, type AccessRule } from "@/api/markets";
@@ -76,8 +76,7 @@ export default function CreateMarketPage() {
   }
 
   return <main className="min-h-svh bg-background p-4 text-foreground sm:p-8"><div className="mx-auto max-w-3xl space-y-8">
-    <Button variant="ghost" className="-ml-3 gap-2" onClick={() => router.back()}><ArrowLeftIcon /> Back</Button>
-    <header className="space-y-3"><p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Creator setup</p><h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Create your time market</h1><p className="max-w-xl text-muted-foreground">Choose how people can access your time. You can adjust the details after the market is created.</p></header>
+    <header className="space-y-3"><h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Create your time market</h1><p className="max-w-xl text-muted-foreground">Choose how people can access your time. You can adjust the details after the market is created.</p></header>
     <div className="grid gap-4 sm:grid-cols-2">
       <button type="button" onClick={() => { setMarketType("dm"); setPricingOpen(true); }} className={`rounded-2xl border p-5 text-left transition-colors ${dmConfigured ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/40"}`}><ChatCircleDotsIcon className="mb-8 size-7 text-primary" /><p className="text-lg font-medium">Direct messages</p><p className="mt-2 text-sm text-muted-foreground">{dmConfigured ? "Pricing configured" : "Choose how users pay to message you."}</p></button>
       <button type="button" onClick={() => { setMarketType("group"); setPricingOpen(true); }} className={`rounded-2xl border p-5 text-left transition-colors ${groupConfigured ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/40"}`}><UsersThreeIcon className="mb-8 size-7 text-primary" /><p className="text-lg font-medium">Private community</p><p className="mt-2 text-sm text-muted-foreground">{groupConfigured ? "Access configured" : "Choose who can join your private group."}</p></button>
