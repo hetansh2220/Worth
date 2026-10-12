@@ -17,9 +17,10 @@ type MetricChartProps = {
     data: { period: string; amount: number }[];
   }[];
   loading?: boolean;
+  tooltipValueFormatter?: (value: number) => string;
 };
 
-export function MetricChart({ title, value, description, config: chartConfig, periods, loading = false }: MetricChartProps) {
+export function MetricChart({ title, value, description, config: chartConfig, periods, loading = false, tooltipValueFormatter }: MetricChartProps) {
   return (
     <Tabs defaultValue={periods[0]?.value} className="gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -39,7 +40,7 @@ export function MetricChart({ title, value, description, config: chartConfig, pe
           {loading ? <Skeleton className="h-72 w-full rounded-lg" /> : <ChartContainer config={chartConfig} className="h-72 w-full">
             <AreaChart accessibilityLayer data={period.data} margin={{ left: 0, right: 12, top: 12 }}>
               <XAxis dataKey="period" tickLine={false} axisLine={{ stroke: "var(--border)" }} tickMargin={10} />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartTooltip content={<ChartTooltipContent formatter={(itemValue) => <span className="font-sans font-medium tabular-nums">{tooltipValueFormatter?.(Number(itemValue)) ?? String(itemValue)} USDC</span>} />} />
               <Area dataKey="amount" type="monotone" fill="none" stroke="var(--color-amount)" strokeWidth={2} />
             </AreaChart>
           </ChartContainer>}

@@ -42,6 +42,14 @@ export function getChatMessages(token: string, chatId: string) {
   return apiFetch<{ success: true; messages: ServerChatMessage[] }>(`/chats/${chatId}/messages?limit=100`, {}, token);
 }
 
+export function markChatRead(token: string, chatId: string) {
+  return apiFetch<{ success: true; lastReadAt: string }>(
+    `/chats/${chatId}/read`,
+    { method: "PATCH" },
+    token,
+  );
+}
+
 export function sendChatMessage(token: string, chatId: string, content: string) {
   return apiFetch<{ success: true; chatMessage: ServerChatMessage }>(
     `/chats/${chatId}/messages`,

@@ -1,7 +1,7 @@
 "use client";
 
 import { FileIcon } from "@phosphor-icons/react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle } from "@/components/ui/attachment";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Message, MessageAvatar, MessageContent, MessageFooter, MessageGroup, MessageHeader } from "@/components/ui/message";
@@ -14,11 +14,12 @@ export type ChatMessage = {
   text: string;
   outgoing: boolean;
   senderName?: string;
+  avatar?: string;
   time: string;
   attachments?: ChatAttachment[];
 };
 
-export function ChatMessages({ messages, name, initials, loading = false }: { messages: ChatMessage[]; name: string; initials: string; loading?: boolean }) {
+export function ChatMessages({ messages, name, initials, userAvatar, loading = false }: { messages: ChatMessage[]; name: string; initials: string; userAvatar?: string; loading?: boolean }) {
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller>
@@ -30,7 +31,7 @@ export function ChatMessages({ messages, name, initials, loading = false }: { me
               <MessageScrollerItem key={message.id} messageId={message.id}>
                 <MessageGroup>
                   <Message align={message.outgoing ? "end" : "start"}>
-                    <MessageAvatar><Avatar><AvatarFallback className={message.outgoing ? "bg-primary/15 text-foreground" : "bg-muted text-muted-foreground"}>{message.outgoing ? "You" : initials}</AvatarFallback></Avatar></MessageAvatar>
+                    <MessageAvatar><Avatar>{(message.avatar || (message.outgoing ? userAvatar : undefined)) ? <AvatarImage src={message.avatar || userAvatar} alt="" /> : null}<AvatarFallback className={message.outgoing ? "bg-primary/15 text-foreground" : "bg-muted text-muted-foreground"}>{message.outgoing ? "You" : initials}</AvatarFallback></Avatar></MessageAvatar>
                     <MessageContent>
                       <MessageHeader>{message.outgoing ? "You" : message.senderName || name}</MessageHeader>
                       {message.text ? <Bubble variant={message.outgoing ? "default" : "muted"}><BubbleContent className="whitespace-pre-wrap border-white/5">{message.text}</BubbleContent></Bubble> : null}

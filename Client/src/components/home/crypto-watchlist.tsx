@@ -10,7 +10,13 @@ const priceFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
+
+function formatTokenValue(value: number) {
+  if (value > 0 && value < 0.01) return `$${value.toFixed(6)}`;
+  return priceFormatter.format(value);
+}
 export function CryptoWatchlist({ portfolio, loading }: { portfolio: Portfolio | null; loading: boolean }) {
+  const creatorHoldings = portfolio?.holdings.filter((holding) => holding.username !== null) ?? [];
   return (
     <Card>
       <CardHeader>
@@ -25,7 +31,7 @@ export function CryptoWatchlist({ portfolio, loading }: { portfolio: Portfolio |
                 <TableCell className="text-right"><div className="ml-auto space-y-2"><Skeleton className="h-4 w-20" /><Skeleton className="ml-auto h-3 w-24" /></div></TableCell>
               </TableRow>
             ))}
-            {!loading && portfolio?.holdings.slice(0, 5).map((token) => (
+            {!loading && creatorHoldings.slice(0, 5).map((token) => (
               <TableRow key={token.mint} className="border-0 hover:bg-transparent hover:[&>td]:bg-muted/50">
                 <TableCell className="rounded-l-md">
                   <div className="flex items-center gap-3">
@@ -40,12 +46,12 @@ export function CryptoWatchlist({ portfolio, loading }: { portfolio: Portfolio |
                   </div>
                 </TableCell>
                 <TableCell className="rounded-r-md text-right">
-                  <p className="font-medium tabular-nums">{priceFormatter.format(token.value)}</p>
+                  <p className="font-medium tabular-nums">{formatTokenValue(token.value)}</p>
                   <p className="text-xs tabular-nums text-muted-foreground">{token.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })} {token.symbol}</p>
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && !portfolio?.holdings.length && <TableRow><TableCell className="py-8 text-center text-sm text-muted-foreground">No token holdings found.</TableCell></TableRow>}
+            {!loading && creatorHoldings.length === 0 && <TableRow><TableCell className="py-8 text-center text-sm text-muted-foreground">No creator tokens held.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </CardContent>

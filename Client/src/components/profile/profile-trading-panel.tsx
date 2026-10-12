@@ -10,7 +10,7 @@ import {
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
-import { DynamicBondingCurveClient } from "@meteora-ag/dynamic-bonding-curve-sdk";
+import { DynamicBondingCurveClient, SwapMode, getCurrentPoint, swapQuoteExactOut } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import BN from "bn.js";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -198,21 +198,61 @@ export function ProfileTradingPanel({
                 if (pool.poolState.quoteReserve.toString() === "0") {
                   throw new Error("This creator pool has no USDC liquidity.");
                 }
+                let exactTokenAmount: BN | null = null;
+                if (side === "buy" && unit === "minutes") {
+                  const tokenSupply = await connection.getTokenSupply(new PublicKey(token), "confirmed");
+                  const tokenScale = 10 ** tokenSupply.value.decimals;
+                  exactTokenAmount = new BN(Math.round(numericAmount * tokenScale));
+                }
+                let maximumAmountIn = new BN(inputBaseUnits);
+                if (exactTokenAmount) {
+                  const poolConfig = await meteora.state.getPoolConfig(pool.poolState.config);
+                  if (!poolConfig) throw new Error("Creator pool configuration was not found.");
+                  const currentPoint = await getCurrentPoint(connection, poolConfig.activationType);
+                  const quote = swapQuoteExactOut(
+                    pool,
+                    poolConfig,
+                    false,
+                    exactTokenAmount,
+                    500,
+                    false,
+                    currentPoint,
+                    false,
+                  );
+                  if (!quote.maximumAmountIn) throw new Error("Could not calculate the USDC quote for this purchase.");
+                  maximumAmountIn = quote.maximumAmountIn;
+                  console.info("Exact creator-token quote", {
+                    requestedTokens: numericAmount,
+                    maximumUsdcBaseUnits: maximumAmountIn.toString(),
+                  });
+                }
                 const inputMint = side === "sell" ? pool.poolState.baseMint : USDC_DEVNET;
                 const inputAta = getAssociatedTokenAddressSync(inputMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
                 const inputBalance = await connection.getTokenAccountBalance(inputAta, "confirmed").catch(() => null);
-                if (!inputBalance || BigInt(inputBalance.value.amount) < BigInt(inputBaseUnits)) {
+                if (!inputBalance || BigInt(inputBalance.value.amount) < BigInt(maximumAmountIn.toString())) {
                   throw new Error(`Insufficient ${side === "sell" ? "creator token" : "USDC"} balance.`);
                 }
-                const transaction = await meteora.pool.swap({
-                  owner,
-                  payer: owner,
-                  pool: discoveredPool.publicKey,
-                  amountIn: new BN(inputBaseUnits),
-                  minimumAmountOut: new BN("1"),
-                  swapBaseForQuote: side === "sell",
-                  referralTokenAccount: null,
-                });
+                const transaction = side === "buy" && unit === "minutes"
+                  ? await meteora.pool.swap2({
+                    owner,
+                    payer: owner,
+                    pool: discoveredPool.publicKey,
+                    swapMode: SwapMode.ExactOut,
+                    // Minutes represent creator tokens one-for-one.
+                    amountOut: exactTokenAmount!,
+                    maximumAmountIn,
+                    swapBaseForQuote: false,
+                    referralTokenAccount: null,
+                  })
+                  : await meteora.pool.swap({
+                    owner,
+                    payer: owner,
+                    pool: discoveredPool.publicKey,
+                    amountIn: new BN(inputBaseUnits),
+                    minimumAmountOut: new BN("1"),
+                    swapBaseForQuote: side === "sell",
+                    referralTokenAccount: null,
+                  });
                 const creatorTokenAta = getAssociatedTokenAddressSync(pool.poolState.baseMint, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
                 const usdcAta = getAssociatedTokenAddressSync(USDC_DEVNET, owner, false, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
                 transaction.instructions = [

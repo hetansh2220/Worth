@@ -13,10 +13,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const quantity = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
 
+function formatTokenValue(value: number) {
+  if (value > 0 && value < 0.01) return `$${value.toFixed(6)}`;
+  return currency.format(value);
+}
+
 export function TransactionHistory({ portfolio, loading }: { portfolio: Portfolio | null; loading: boolean }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"asc" | "desc" | null>(null);
-  const filtered = (portfolio?.holdings ?? []).filter((holding) =>
+  const filtered = (portfolio?.holdings ?? []).filter((holding) => holding.username !== null).filter((holding) =>
     `${holding.mint} ${holding.name} ${holding.symbol}`.toLowerCase().includes(search.trim().toLowerCase())
   );
   if (sort) filtered.sort((a, b) => sort === "asc" ? a.amount - b.amount : b.amount - a.amount);
@@ -61,14 +66,14 @@ export function TransactionHistory({ portfolio, loading }: { portfolio: Portfoli
                     <div><p className="font-medium">{holding.name}</p><p className="text-xs text-muted-foreground">{holding.symbol}</p></div>
                   </div>
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{currency.format(holding.value)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatTokenValue(holding.value)}</TableCell>
                 <TableCell className="text-right">
                   <p className="font-medium tabular-nums">{quantity.format(holding.amount)}</p>
                 </TableCell>
                 <TableCell className="max-w-32 truncate text-right font-mono text-xs text-muted-foreground" title={holding.mint}>{holding.mint}</TableCell>
               </TableRow>
             ))}
-            {!loading && filtered.length === 0 ? <TableRow className="border-0 hover:bg-transparent"><TableCell colSpan={4} className="h-24 text-center text-muted-foreground">No token holdings found.</TableCell></TableRow> : null}
+            {!loading && filtered.length === 0 ? <TableRow className="border-0 hover:bg-transparent"><TableCell colSpan={4} className="h-24 text-center text-muted-foreground">No creator tokens held.</TableCell></TableRow> : null}
           </TableBody>
         </Table>
       </CardContent>

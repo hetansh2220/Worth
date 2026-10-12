@@ -16,9 +16,10 @@ import { adminSignDmPayment, prepareDmPayment, submitDmPayment } from "@/api/dm-
 import { usersApi } from "@/api/users";
 import { worthIdl } from "@/lib/worth-idl";
 
-export function DirectMessageDialog({ username, creatorId, minutePrice, messagePrice, minutesOwned = 0, children }: {
+export function DirectMessageDialog({ username, creatorId, tokenSymbol, minutePrice, messagePrice, minutesOwned = 0, children }: {
   username: string;
   creatorId: string;
+  tokenSymbol: string;
   minutePrice: number;
   messagePrice: number;
   minutesOwned?: number;
@@ -196,7 +197,7 @@ export function DirectMessageDialog({ username, creatorId, minutePrice, messageP
           <dl className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <dt className="text-muted-foreground">Message price</dt>
-              <dd className="tabular-nums">{requiredMinutes === null ? "—" : `${requiredMinutes.toFixed(2)} min`} <span className="text-muted-foreground">~${messagePrice.toFixed(2)}</span></dd>
+              <dd className="tabular-nums">{messagePrice > 0 ? `${messagePrice.toFixed(2)} ${tokenSymbol}` : "—"}</dd>
             </div>
             <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Minutes owned</dt>

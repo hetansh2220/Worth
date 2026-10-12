@@ -2,25 +2,50 @@
 
 import { useState, type ReactNode } from "react";
 import { usePrivy } from "@privy-io/react-auth";
+import { useSolanaWallets } from "@privy-io/react-auth/solana";
 import { useRouter } from "next/navigation";
+import { Connection, PublicKey } from "@solana/web3.js";
 import { ClockClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import { joinPrivateGroup } from "@/api/chats";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-export function GroupChatDialog({ username, creatorId, minutesOwned = 0, children }: {
+export function GroupChatDialog({ username, creatorId, tokenMint, tokenSymbol, minutesOwned = 0, children }: {
   username: string;
   creatorId: string;
+  tokenMint?: string;
+  tokenSymbol: string;
   minutesOwned?: number;
   children: ReactNode;
 }) {
   const [notice, setNotice] = useState("");
   const [joining, setJoining] = useState(false);
+  const [balance, setBalance] = useState(minutesOwned);
+  const [balanceLoading, setBalanceLoading] = useState(false);
   const { getAccessToken } = usePrivy();
+  const { wallets } = useSolanaWallets();
   const router = useRouter();
 
+  async function loadBalance() {
+    if (!tokenMint || wallets.length === 0) return;
+    setBalanceLoading(true);
+    try {
+      const connection = new Connection(process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? "https://api.devnet.solana.com", "confirmed");
+      const mint = new PublicKey(tokenMint);
+      const balances = await Promise.all(wallets.map(async (wallet) => {
+        const accounts = await connection.getParsedTokenAccountsByOwner(new PublicKey(wallet.address), { mint });
+        return accounts.value.reduce((total, account) => total + Number(account.account.data.parsed.info.tokenAmount.uiAmountString ?? "0"), 0);
+      }));
+      setBalance(balances.reduce((total, amount) => total + amount, 0));
+    } catch {
+      setBalance(minutesOwned);
+    } finally {
+      setBalanceLoading(false);
+    }
+  }
+
   return (
-    <Dialog onOpenChange={() => setNotice("")}>
+    <Dialog onOpenChange={(open) => { setNotice(""); if (open) void loadBalance(); }}> 
       <div className="relative rounded-xl">
         {children}
         <DialogTrigger className="absolute inset-0 cursor-pointer rounded-xl outline-none hover:bg-foreground/[0.02] focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Join ${username}'s group chat`} />
@@ -43,7 +68,7 @@ export function GroupChatDialog({ username, creatorId, minutesOwned = 0, childre
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <dt className="text-muted-foreground">Your balance</dt>
-              <dd className="tabular-nums">{minutesOwned > 0 ? `${minutesOwned.toFixed(4)} tokens` : "Buy tokens first"}</dd>
+              <dd className="tabular-nums">{balanceLoading ? "Loading…" : balance > 0 ? `${balance.toFixed(4)} ${tokenSymbol}` : "Buy tokens first"}</dd>
             </div>
           </dl>
           <div className="flex items-start gap-3 rounded-lg border border-border p-4">

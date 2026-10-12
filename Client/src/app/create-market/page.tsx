@@ -33,7 +33,9 @@ export default function CreateMarketPage() {
     if (!token) throw new Error("Authentication token unavailable.");
     if (!user.token) {
       setProgress("Launching your creator token…");
-      await launchCreatorToken(token, { name: `${user.displayName}'s time`, description: user.bio });
+      const firstName = user.displayName.trim().split(/\s+/)[0] || user.username;
+      const symbol = firstName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10) || "WORTH";
+      await launchCreatorToken(token, { name: `${firstName}'s time`, symbol, description: user.bio });
     }
     setProgress("Creating your markets…");
     await Promise.all(inputs.map((input) => createMarket(input, token)));

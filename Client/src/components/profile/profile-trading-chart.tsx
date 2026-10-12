@@ -14,7 +14,6 @@ const chartRanges: Array<{ value: ChartRange; label: string }> = [
 
 export function ProfileTradingChart({ username }: { username: string }) {
   const [points, setPoints] = useState<PricePoint[]>([]);
-  const [token, setToken] = useState("");
   const [price, setPrice] = useState<number | null>(null);
   const [range, setRange] = useState<ChartRange>("1d");
   const [loading, setLoading] = useState(true);
@@ -30,7 +29,6 @@ export function ProfileTradingChart({ username }: { username: string }) {
         if (!response.ok || !result.success) throw new Error(result.message ?? "Chart unavailable");
         if (cancelled) return;
         const nextPoint = { time: result.timestamp, price: Number(result.price) };
-        setToken(result.token);
         setPrice(nextPoint.price);
         const historicalPoints = Array.isArray(result.points) ? result.points : [];
         setPoints([...historicalPoints, nextPoint].filter((point, index, all) => index === all.findIndex((candidate) => candidate.time === point.time)));
@@ -61,11 +59,8 @@ export function ProfileTradingChart({ username }: { username: string }) {
 
   return (
     <section aria-label="Creator token price chart" className="overflow-hidden rounded-xl border border-white/5 bg-card/40 p-4">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Creator token history</p>
-          <p className="mt-1 text-sm text-muted-foreground">{token ? `${token.slice(0, 6)}…${token.slice(-4)}` : "Loading pool"}</p>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <p className="text-2xl font-semibold tabular-nums">{price === null ? "—" : `$${price.toFixed(6)}`}</p>
         <div className="flex items-center gap-4">
           <div className="flex items-center rounded-lg border border-white/10 bg-black/20 p-1" aria-label="Chart time range">
             {chartRanges.map((item) => (
@@ -80,7 +75,6 @@ export function ProfileTradingChart({ username }: { username: string }) {
               </button>
             ))}
           </div>
-          <p className="text-2xl font-semibold tabular-nums">{price === null ? "—" : `$${price.toFixed(6)}`}</p>
         </div>
       </div>
       <div className="h-[320px] w-full sm:h-[430px]">

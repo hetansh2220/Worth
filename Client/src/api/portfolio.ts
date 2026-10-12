@@ -20,6 +20,15 @@ export type Portfolio = {
   timestamp: number;
 };
 
+export type PortfolioHistory = {
+  range: "1d" | "7d" | "30d";
+  points: Array<{ period: string; amount: number }>;
+};
+
 export function getPortfolio(token: string) {
   return apiFetch<{ success: true } & Portfolio>(`/users/me/portfolio?t=${Date.now()}`, { cache: "no-store" }, token);
+}
+
+export function getPortfolioHistory(token: string, range: PortfolioHistory["range"] = "7d") {
+  return apiFetch<{ success: true } & PortfolioHistory>(`/users/me/portfolio/history?range=${range}&t=${Date.now()}`, { cache: "no-store" }, token);
 }

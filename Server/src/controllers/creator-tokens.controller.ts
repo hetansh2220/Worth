@@ -301,8 +301,8 @@ export async function prepareMyCreatorToken(c: Context<AppEnv>) {
     if (!user) return c.json({ success: false, message: "Create your user profile first" }, 404);
     if (user.token) return c.json({ success: true, message: "Creator token already launched", token: user.token }, 200);
 
-    const name = parsedBody.data.name ?? user.username;
-    const symbol = parsedBody.data.symbol?.toUpperCase() ?? getDefaultSymbol(user.displayName, user.username);
+    const name = getDefaultTokenName(user.displayName, user.username);
+    const symbol = getDefaultSymbol(user.displayName, user.username);
     const description = parsedBody.data.description ?? (user.bio || `${user.username} creator token on Worth`);
     const launch = await prepareCreatorTokenLaunch({
       name,
@@ -359,6 +359,11 @@ function getDefaultSymbol(displayName: string, username: string) {
   const firstName = displayName.trim().split(/\s+/)[0] || username;
   const clean = firstName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
   return (clean || "WORTH").slice(0, 10);
+}
+
+function getDefaultTokenName(displayName: string, username: string) {
+  const firstName = displayName.trim().split(/\s+/)[0] || username;
+  return `${firstName || "Creator"}'s time`;
 }
 
 async function getCurrentUser(privyUserId: string) {
@@ -466,9 +471,8 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
       });
     }
 
-    const name = parsedBody.data.name ?? user.username;
-    const symbol =
-      parsedBody.data.symbol?.toUpperCase() ?? getDefaultSymbol(user.displayName, user.username);
+    const name = getDefaultTokenName(user.displayName, user.username);
+    const symbol = getDefaultSymbol(user.displayName, user.username);
     const description =
       parsedBody.data.description ??
       (user.bio || `${user.username} creator token on Worth`);

@@ -2,11 +2,15 @@
 
 import { usePrivy } from "@privy-io/react-auth";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getPortfolio, type Portfolio } from "@/api/portfolio";
+import { getPortfolio, getPortfolioHistory, type Portfolio, type PortfolioHistory } from "@/api/portfolio";
+
+const portfolioRanges: PortfolioHistory["range"][] = ["1d", "7d", "30d"];
 
 export function usePortfolio() {
   const { ready, authenticated, getAccessToken } = usePrivy();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
+  const [history, setHistory] = useState<PortfolioHistory | null>(null);
+  const [histories, setHistories] = useState<Partial<Record<PortfolioHistory["range"], PortfolioHistory>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const requestInFlight = useRef(false);
@@ -25,6 +29,12 @@ export function usePortfolio() {
       const token = await getAccessToken();
       if (!token) throw new Error("Privy access token unavailable");
       setPortfolio(await getPortfolio(token));
+      const loadedHistories = await Promise.all(
+        portfolioRanges.map(async (range) => [range, await getPortfolioHistory(token, range)] as const),
+      );
+      const nextHistories = Object.fromEntries(loadedHistories) as Partial<Record<PortfolioHistory["range"], PortfolioHistory>>;
+      setHistories(nextHistories);
+      setHistory(nextHistories["7d"] ?? null);
       hasLoaded.current = true;
       setError(null);
     } catch (cause) {
@@ -54,5 +64,5 @@ export function usePortfolio() {
     };
   }, [refresh]);
 
-  return { portfolio, loading, error, refresh };
+  return { portfolio, history, histories, loading, error, refresh };
 }

@@ -166,7 +166,7 @@ export default function AppSidebar() {
             </AvatarFallback>
           </Avatar>
 
-          <div className="flex min-w-0 flex-col justify-center items-center">
+          <div className="flex min-w-0 flex-col items-start justify-center text-left">
             <p className="truncate text-sm font-medium leading-5">
               {displayName}
             </p>

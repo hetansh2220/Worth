@@ -13,13 +13,13 @@ import { usePortfolio } from "@/hooks/portfolio";
 
 export default function Home() {
   const { user } = useCurrentUser();
-  const { portfolio, loading: portfolioLoading } = usePortfolio();
+  const { portfolio, history, histories, loading: portfolioLoading } = usePortfolio();
   return (
     <main className="grid gap-4 p-4 lg:grid-cols-3">
       <h1 className="sr-only">Home dashboard</h1>
       {!user?.token && <div className="flex justify-end lg:col-span-3"><Button nativeButton={false} render={<Link href="/create-market" />} className="gap-2">Create your market <ArrowUpRightIcon /></Button></div>}
       <div className="min-w-0 space-y-4 lg:col-span-2">
-        <PortfolioChart portfolio={portfolio} loading={portfolioLoading} />
+        <PortfolioChart portfolio={portfolio} history={history} histories={histories} loading={portfolioLoading} />
         <div className="pt-4">
           <BalanceCards portfolio={portfolio} loading={portfolioLoading} />
         </div>

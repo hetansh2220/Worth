@@ -7,14 +7,28 @@ import { EarningsChart } from "@/components/earnings/earnings-chart";
 import { EarningsAnalytics } from "@/components/earnings/earnings-analytics";
 import { TopHolders } from "@/components/earnings/top-holders";
 import { TopSpenders } from "@/components/earnings/top-spenders";
+import { useCurrentUser } from "@/hooks/users";
+
+const EARNINGS_CACHE_KEY = "worth:earnings-cache";
 
 export function EarningsScreen() {
   const { getAccessToken } = usePrivy();
+  const { user } = useCurrentUser();
   const [earnings, setEarnings] = useState<EarningsData | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    try {
+      const cached = sessionStorage.getItem(EARNINGS_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as { earnings?: EarningsData };
+        if (parsed.earnings) setEarnings(parsed.earnings);
+      }
+    } catch {
+      sessionStorage.removeItem(EARNINGS_CACHE_KEY);
+    }
+
     async function load() {
       try {
         const token = await getAccessToken();
@@ -22,6 +36,7 @@ export function EarningsScreen() {
         const result = await getMyEarnings(token);
         if (!cancelled) {
           setEarnings(result.earnings);
+          sessionStorage.setItem(EARNINGS_CACHE_KEY, JSON.stringify({ earnings: result.earnings }));
           setError("");
         }
       } catch (cause) {
@@ -45,7 +60,7 @@ export function EarningsScreen() {
       <h1 className="sr-only">Earnings</h1>
       <div className="min-w-0 space-y-8 lg:col-span-2">
         <EarningsChart data={earnings} loading={loading} />
-        <EarningsAnalytics data={earnings} loading={loading} />
+        <EarningsAnalytics data={earnings} loading={loading} username={user?.username} />
       </div>
       <div className="min-w-0 space-y-4">
         <TopHolders holders={earnings?.holders ?? []} loading={loading} />

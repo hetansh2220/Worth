@@ -35,7 +35,7 @@ function LoadingAnalyticsCard() {
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function EarningsAnalytics({ data, loading }: { data: EarningsData | null; loading: boolean }) {
+export function EarningsAnalytics({ data, loading, username }: { data: EarningsData | null; loading: boolean; username?: string }) {
   if (loading || !data) {
     return (
       <section aria-labelledby="analytics-heading" className="space-y-6">
@@ -64,8 +64,8 @@ export function EarningsAnalytics({ data, loading }: { data: EarningsData | null
         <h3 id="profile-analytics-heading" className="text-base font-medium">Your profile</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <AnalyticsCard icon={<EyeIcon size={24} />} value={String(data.profileViews)} label="Profile views" />
-          <AnalyticsCard icon={<ShareIcon size={24} />} value={String(data.referrals)} label="Referrals" action={<ReferralLink />} />
-          <AnalyticsCard icon={<StarIcon size={24} />} value={<><StarIcon size={20} weight="fill" aria-hidden="true" />{data.averageRating ? data.averageRating.toFixed(1) : "—"}</>} label={`Rating · ${data.reviewCount} reviews`} />
+          <AnalyticsCard icon={<ShareIcon size={24} />} value={String(data.referrals)} label="Referrals" action={<ReferralLink username={username} />} />
+          <AnalyticsCard icon={<StarIcon size={24} />} value={data.averageRating ? data.averageRating.toFixed(1) : "0"} label={`Rating · ${data.reviewCount} reviews`} />
         </div>
       </section>
       <section aria-labelledby="activity-heading" className="space-y-3">
