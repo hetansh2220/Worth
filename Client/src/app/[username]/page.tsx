@@ -40,6 +40,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const dmMarket = profileMarkets.find((market: { marketType: string }) => market.marketType === "dm");
   const groupMarket = profileMarkets.find((market: { marketType: string }) => market.marketType === "group");
   const tokenSymbol = profile?.displayName?.trim().split(/\s+/)[0]?.toUpperCase() ?? username.toUpperCase();
+  const tokenName = `${profile?.displayName?.trim().split(/\s+/)[0] ?? username}'s time`;
 
   return (
     <main className="w-full p-4 sm:p-6">
@@ -47,7 +48,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
         <div className="min-w-0 space-y-6">
           <ProfileHeader username={username} name={profile?.displayName ?? username} imageSrc={profile?.avatar} bio={profile?.bio} contractAddress={profile?.token ?? undefined} xUsername={profile?.xConnected ? profile.xUsername ?? undefined : undefined} />
           <ProfileTradingChart username={username} />
-          <ProfileOverview creatorId={profile?.id ?? ""} username={username} tokenMint={profile?.token ?? undefined} tokenSymbol={tokenSymbol} messagePrice={Number(dmMarket?.priceAmount ?? 0)} requiredMinutes={Number(groupMarket?.priceAmount ?? 0)} />
+          <ProfileOverview creatorId={profile?.id ?? ""} username={username} tokenMint={profile?.token ?? undefined} tokenName={tokenName} tokenSymbol={tokenSymbol} messagePrice={Number(dmMarket?.priceAmount ?? 0)} requiredMinutes={Number(groupMarket?.priceAmount ?? 0)} />
         </div>
         <div className="min-w-0 space-y-6">
           <ProfileTradingPanel username={username} token={profile?.token ?? undefined} />

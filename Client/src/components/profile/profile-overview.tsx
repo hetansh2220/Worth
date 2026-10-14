@@ -29,10 +29,11 @@ function AccessCard({ icon, title, description, children }: {
   );
 }
 
-export function ProfileOverview({ username, creatorId, tokenMint, tokenSymbol, minutePrice = 0.12, messagePrice = 10, requiredMinutes = 100, memberCount }: {
+export function ProfileOverview({ username, creatorId, tokenMint, tokenName, tokenSymbol, minutePrice = 0.12, messagePrice = 10, requiredMinutes = 100, memberCount }: {
   username: string;
   creatorId: string;
   tokenMint?: string;
+  tokenName: string;
   tokenSymbol: string;
   minutePrice?: number;
   messagePrice?: number;
@@ -45,7 +46,7 @@ export function ProfileOverview({ username, creatorId, tokenMint, tokenSymbol, m
         <h2 id="profile-overview-heading" className="text-2xl font-medium">Get access to {username}</h2>
         <p className="text-base text-muted-foreground">Use your purchased minutes to connect with {username}</p>
       </div>
-      <DirectMessageDialog username={username} creatorId={creatorId} tokenSymbol={tokenSymbol} minutePrice={minutePrice} messagePrice={messagePrice}>
+      <DirectMessageDialog username={username} creatorId={creatorId} tokenName={tokenName} tokenSymbol={tokenSymbol} minutePrice={minutePrice} messagePrice={messagePrice}>
       <AccessCard
         icon={<ChatCircleDotsIcon size={26} aria-hidden="true" />}
         title="Direct Message"
@@ -53,14 +54,14 @@ export function ProfileOverview({ username, creatorId, tokenMint, tokenSymbol, m
       >
         <p className="flex flex-wrap items-baseline gap-2 tabular-nums">
           <span className="text-muted-foreground">Price</span>
-          <span className="font-medium">{messagePrice > 0 ? `${messagePrice.toFixed(2)} ${tokenSymbol}` : "—"}</span>
+          <span className="font-medium">{messagePrice > 0 ? `${messagePrice.toFixed(2)} ${tokenName}` : "—"}</span>
         </p>
         <Badge variant="outline" className="h-auto rounded-full border-primary/30 px-3 py-1 text-primary">
           <ShieldCheckIcon aria-hidden="true" /> Refund if no response
         </Badge>
       </AccessCard>
       </DirectMessageDialog>
-      <GroupChatDialog username={username} creatorId={creatorId} tokenMint={tokenMint} tokenSymbol={tokenSymbol}>
+      <GroupChatDialog username={username} creatorId={creatorId} tokenMint={tokenMint} tokenName={tokenName} tokenSymbol={tokenSymbol}>
       <AccessCard
         icon={<ChatsTeardropIcon size={26} aria-hidden="true" />}
         title="Group Chat"
@@ -68,7 +69,7 @@ export function ProfileOverview({ username, creatorId, tokenMint, tokenSymbol, m
       >
         <p className="flex flex-wrap gap-2">
           <span className="text-muted-foreground">Price</span>
-          <span className="font-medium">Free for holders of {requiredMinutes} {tokenSymbol}</span>
+          <span className="font-medium">Free for holders of {requiredMinutes} {tokenName}</span>
         </p>
         <p className="text-muted-foreground">Chat members <span className="ml-2 text-foreground tabular-nums">{memberCount ?? "—"}</span></p>
       </AccessCard>

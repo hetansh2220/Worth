@@ -10,10 +10,11 @@ import { joinPrivateGroup } from "@/api/chats";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-export function GroupChatDialog({ username, creatorId, tokenMint, tokenSymbol, minutesOwned = 0, children }: {
+export function GroupChatDialog({ username, creatorId, tokenMint, tokenName, tokenSymbol, minutesOwned = 0, children }: {
   username: string;
   creatorId: string;
   tokenMint?: string;
+  tokenName: string;
   tokenSymbol: string;
   minutesOwned?: number;
   children: ReactNode;
@@ -58,24 +59,24 @@ export function GroupChatDialog({ username, creatorId, tokenMint, tokenSymbol, m
               <XIcon className="size-5" aria-hidden="true" />
             </DialogClose>
           </div>
-          <DialogDescription className="sr-only">Buy and hold {username}&apos;s creator token to join this private group.</DialogDescription>
+          <DialogDescription className="sr-only">Buy and hold {tokenName} to join this private group.</DialogDescription>
         </DialogHeader>
         <div className="space-y-5">
           <dl className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <dt className="text-muted-foreground">Access</dt>
-              <dd className="tabular-nums">Hold {username}&apos;s creator token</dd>
+              <dd className="tabular-nums">Hold {tokenName}</dd>
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <dt className="text-muted-foreground">Your balance</dt>
-              <dd className="tabular-nums">{balanceLoading ? "Loading…" : balance > 0 ? `${balance.toFixed(4)} ${tokenSymbol}` : "Buy tokens first"}</dd>
+              <dd className="tabular-nums">{balanceLoading ? "Loading…" : balance > 0 ? `${balance.toFixed(4)} ${tokenName}` : "Buy tokens first"}</dd>
             </div>
           </dl>
           <div className="flex items-start gap-3 rounded-lg border border-border p-4">
             <span className="rounded-md bg-muted p-2 text-primary"><ClockClockwiseIcon size={20} aria-hidden="true" /></span>
             <div className="space-y-1">
               <h3 className="font-medium">Token-gated private group</h3>
-              <p className="leading-relaxed text-muted-foreground">You can join while you hold {username}&apos;s creator token. Selling your tokens automatically removes your access.</p>
+              <p className="leading-relaxed text-muted-foreground">You can join while you hold {tokenName}. Selling your tokens automatically removes your access.</p>
             </div>
           </div>
           {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
