@@ -1,9 +1,6 @@
 <p align="center">
   <img src="Client/public/logo.png" alt="Worth logo" width="120" />
 </p>
-
-<h1 align="center">Worth</h1>
-
 <p align="center">
   We're building Worth, a platform where anyone can create their own market around their time, attention, knowledge, or community. People decide what they offer, how others can access them, and what it's worth.
 </p>
