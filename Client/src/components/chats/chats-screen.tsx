@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useSignTransaction, useSolanaWallets } from "@privy-io/react-auth/solana";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Connection, Transaction } from "@solana/web3.js";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -12,8 +13,8 @@ import { Card } from "@/components/ui/card";
 import { ChatComposer, type ChatAttachment } from "@/components/chats/chat-composer";
 import { ChatMessages, type ChatMessage } from "@/components/chats/chat-messages";
 import { ConversationList, type Conversation } from "@/components/chats/conversation-list";
-import { getChatMessages, getMyChats, markChatRead, sendChatMessage, type Chat } from "@/api/chats";
-import { getMyDmRequests, prepareDmSettlement, submitDmSettlement, type DmRequest } from "@/api/dm-requests";
+import { getChatMessages, getMyChats, markChatRead, sendChatMessage, type Chat, type ServerChatMessage } from "@/api/chats";
+import { getMyDmRequests, prepareDmSettlement, submitDmSettlement } from "@/api/dm-requests";
 import { useCurrentUser } from "@/hooks/users";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +26,9 @@ function initials(value: string) {
 function formatTime(value: string) {
   return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date(value));
 }
+
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+const WS_URL = API_URL.replace(/^http/, "ws");
 
 function getConversationName(chat: Chat, currentUserId: string) {
   if (chat.type === "GROUP") {
@@ -68,85 +72,104 @@ function toConversation(chat: Chat, currentUserId: string): Conversation {
   };
 }
 
+function uniqueMessages(messages: ChatMessage[]) {
+  const seen = new Set<string>();
+  return messages.filter((message) => {
+    if (seen.has(message.id)) return false;
+    seen.add(message.id);
+    return true;
+  });
+}
+
 export function ChatsScreen() {
   const { getAccessToken } = usePrivy();
   const { wallets, ready: walletsReady } = useSolanaWallets();
   const { signTransaction } = useSignTransaction();
   const { user, loading: userLoading } = useCurrentUser();
-  const [chats, setChats] = useState<Chat[]>([]);
-  const [dmRequests, setDmRequests] = useState<DmRequest[]>([]);
-  const [messages, setMessages] = useState<Record<string, ChatMessage[]>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showThread, setShowThread] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [messagesLoading, setMessagesLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [messagesLoadingOlder, setMessagesLoadingOlder] = useState(false);
   const [composerError, setComposerError] = useState("");
   const [refundPending, setRefundPending] = useState(false);
-  const lastDmRequestLogKey = useRef("");
   const pendingMessages = useRef<Record<string, ChatMessage[]>>({});
-  const messageLoadVersions = useRef<Record<string, number>>({});
+  const socketRef = useRef<WebSocket | null>(null);
+  const queryClient = useQueryClient();
 
-  const loadChats = useCallback(async (silent = false) => {
-    if (!user || userLoading) return;
-    if (!silent) setLoading(true);
-    try {
+  const chatsQuery = useQuery({
+    queryKey: ["chats", user?.id],
+    enabled: Boolean(user && !userLoading),
+    queryFn: async () => {
       const token = await getAccessToken();
       if (!token) throw new Error("Authentication required");
-      const [result, requestResult] = await Promise.all([getMyChats(token), getMyDmRequests(token)]);
-      setChats(result.chats);
-      setDmRequests(requestResult.dmRequests);
-      const requestLogKey = requestResult.dmRequests
-        .map((request) => `${request.id}:${request.status}:${request.createTxSignature ?? ""}:${request.completeTxSignature ?? ""}:${request.refundTxSignature ?? ""}`)
-        .join("|");
-      if (requestLogKey !== lastDmRequestLogKey.current) {
-        lastDmRequestLogKey.current = requestLogKey;
-        console.info("DM escrow requests loaded", requestResult.dmRequests.map((request) => ({
-          id: request.id,
-          status: request.status,
-          paymentMint: request.paymentMint,
-          amount: request.amount,
-          requestPda: request.requestPda,
-          escrowTokenAccount: request.escrowTokenAccount,
-        })));
-      }
-      setSelectedId((current) => current && result.chats.some((chat) => chat.id === current) ? current : result.chats[0]?.id ?? null);
-      setError("");
-    } catch (cause) {
-      if (!silent) setError(cause instanceof Error ? cause.message : "Could not load chats");
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [getAccessToken, user, userLoading]);
+      return getMyChats(token);
+    },
+  });
+  const chats = chatsQuery.data?.chats ?? [];
 
-  const loadMessages = useCallback(async (chatId: string, silent = false) => {
-    const requestVersion = (messageLoadVersions.current[chatId] ?? 0) + 1;
-    messageLoadVersions.current[chatId] = requestVersion;
-    if (!silent) setMessagesLoading(true);
+  const dmRequestsQuery = useQuery({
+    queryKey: ["dm-requests", user?.id],
+    enabled: Boolean(user && !userLoading),
+    queryFn: async () => {
+      const token = await getAccessToken();
+      if (!token) throw new Error("Authentication required");
+      return getMyDmRequests(token);
+    },
+  });
+  const dmRequests = dmRequestsQuery.data?.dmRequests ?? [];
+
+  const messagesQuery = useQuery({
+    queryKey: ["chat-messages", selectedId, user?.id],
+    enabled: Boolean(selectedId && user),
+    queryFn: async () => {
+      const token = await getAccessToken();
+      if (!token || !selectedId) throw new Error("Authentication required");
+      return getChatMessages(token, selectedId);
+    },
+    select: (result) => ({
+      ...result,
+      messages: uniqueMessages(result.messages.map((message) => toChatMessage(message, user?.id))),
+    }),
+  });
+  const messages = messagesQuery.data?.messages ?? [];
+  const messagePagination = messagesQuery.data
+    ? { olderCursor: messagesQuery.data.olderCursor, hasMoreOlder: messagesQuery.data.hasMoreOlder }
+    : undefined;
+  const loading = userLoading || chatsQuery.isLoading;
+  const messagesLoading = messagesQuery.isLoading;
+  const chatError = chatsQuery.error instanceof Error ? chatsQuery.error.message : "";
+
+  useEffect(() => {
+    setSelectedId((current) => current && chats.some((chat) => chat.id === current) ? current : chats[0]?.id ?? null);
+  }, [chats]);
+
+  const loadOlderMessages = useCallback(async (chatId: string) => {
+    const pagination = chatId === selectedId ? messagePagination : undefined;
+    if (!pagination?.hasMoreOlder || !pagination.olderCursor || messagesLoadingOlder) return;
+    setMessagesLoadingOlder(true);
     try {
       const token = await getAccessToken();
       if (!token) return;
-      const result = await getChatMessages(token, chatId);
-      if (messageLoadVersions.current[chatId] !== requestVersion) return;
-      const serverMessages = result.messages.map((message) => toChatMessage(message, user?.id));
-      const serverMessageIds = new Set(serverMessages.map((message) => message.id));
-      const pending = (pendingMessages.current[chatId] ?? []).filter((message) => !serverMessageIds.has(message.id));
-      setMessages((current) => ({
+      const result = await getChatMessages(token, chatId, { before: pagination.olderCursor });
+      const olderMessages = result.messages.map((message) => toChatMessage(message, user?.id));
+      queryClient.setQueryData(["chat-messages", chatId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
         ...current,
-        [chatId]: [...serverMessages, ...pending],
-      }));
-    } catch (cause) {
-      if (!silent) setError(cause instanceof Error ? cause.message : "Could not load messages");
+        messages: uniqueMessages([...olderMessages, ...current.messages]),
+        olderCursor: result.olderCursor,
+        hasMoreOlder: result.hasMoreOlder,
+      } : current);
     } finally {
-      if (!silent && messageLoadVersions.current[chatId] === requestVersion) setMessagesLoading(false);
+      setMessagesLoadingOlder(false);
     }
-  }, [getAccessToken, user?.id]);
+  }, [getAccessToken, messagePagination, messagesLoadingOlder, queryClient, selectedId, user?.id]);
 
   const markSelectedChatRead = useCallback(async (chatId: string) => {
     // Clear the badge immediately; the server update follows in the background.
-    setChats((current) => current.map((chat) => (
+    queryClient.setQueryData(["chats", user?.id], (current: { success: true; chats: Chat[] } | undefined) => current ? ({
+      ...current,
+      chats: current.chats.map((chat) => (
       chat.id === chatId ? { ...chat, unreadCount: 0 } : chat
-    )));
+      )),
+    }) : current);
 
     try {
       const token = await getAccessToken();
@@ -157,27 +180,74 @@ export function ChatsScreen() {
       // chat refresh will restore the server count if the request failed.
       console.warn("Could not mark chat as read", cause);
     }
-  }, [getAccessToken]);
-
-  useEffect(() => { void loadChats(); }, [loadChats]);
+  }, [getAccessToken, queryClient, user?.id]);
 
   useEffect(() => {
-    if (!selectedId) return;
+    if (!selectedId || !user) return;
     void markSelectedChatRead(selectedId);
-    void loadMessages(selectedId);
-    const refresh = () => { void loadChats(true); void loadMessages(selectedId, true); };
-    window.addEventListener("worth:chat-updated", refresh);
-    const interval = window.setInterval(refresh, 3000);
-    return () => {
-      window.removeEventListener("worth:chat-updated", refresh);
-      window.clearInterval(interval);
+    let disposed = false;
+    let reconnectTimer: number | undefined;
+
+    const applyRealtimeMessage = (event: MessageEvent<string>) => {
+      let parsed: { type?: string; message?: ServerChatMessage };
+      try {
+        parsed = JSON.parse(event.data) as { type?: string; message?: ServerChatMessage };
+      } catch {
+        return;
+      }
+      if (!parsed.message || !["message.created", "message.updated", "message.deleted"].includes(parsed.type ?? "")) return;
+
+      const nextMessage = toChatMessage(parsed.message, user?.id);
+      queryClient.setQueryData(["chat-messages", selectedId, user.id], (current: typeof messagesQuery.data | undefined) => {
+        if (!current) return current;
+        const existing = current.messages;
+        if (parsed.type === "message.created") {
+          if (existing.some((message) => message.id === nextMessage.id)) return current;
+          return { ...current, messages: uniqueMessages([...existing, nextMessage]) };
+        }
+        return {
+          ...current,
+          messages: existing.map((message) => message.id === nextMessage.id ? nextMessage : message),
+        };
+      });
+
+      if (parsed.type === "message.created") {
+        pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
+          .filter((message) => message.id !== parsed.message?.id);
+      }
     };
-  }, [loadChats, loadMessages, markSelectedChatRead, selectedId]);
+
+    const connect = async () => {
+      const token = await getAccessToken();
+      if (!token || disposed) return;
+      const socket = new WebSocket(`${WS_URL}/chats/${selectedId}/ws`, [`privy-token.${token}`]);
+      socketRef.current = socket;
+      socket.onmessage = applyRealtimeMessage;
+      socket.onclose = () => {
+        if (!disposed) reconnectTimer = window.setTimeout(() => void connect(), 3000);
+      };
+    };
+
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ["chats", user.id] });
+      void queryClient.invalidateQueries({ queryKey: ["dm-requests", user.id] });
+      void queryClient.invalidateQueries({ queryKey: ["chat-messages", selectedId, user.id] });
+    };
+    window.addEventListener("worth:chat-updated", refresh);
+    void connect();
+    return () => {
+      disposed = true;
+      window.removeEventListener("worth:chat-updated", refresh);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      socketRef.current?.close();
+      socketRef.current = null;
+    };
+  }, [getAccessToken, markSelectedChatRead, queryClient, selectedId, user]);
 
   const conversations = useMemo(() => {
     if (!user) return [];
-    return chats.map((chat) => ({ ...toConversation(chat, user.id), messages: messages[chat.id] ?? [] }));
-  }, [chats, messages, user]);
+    return chats.map((chat) => ({ ...toConversation(chat, user.id), messages: chat.id === selectedId ? messages : [] }));
+  }, [chats, messages, selectedId, user]);
   const selected = conversations.find((conversation) => conversation.id === selectedId);
 
   function selectConversation(id: string) {
@@ -185,7 +255,8 @@ export function ChatsScreen() {
     setShowThread(true);
   }
 
-  async function sendMessage(text: string, _attachments: ChatAttachment[]) {
+  async function sendMessage(text: string, attachments: ChatAttachment[]) {
+    void attachments;
     if (!selectedId) return;
     const token = await getAccessToken();
     if (!token) throw new Error("Authentication required");
@@ -262,29 +333,27 @@ export function ChatsScreen() {
       ...(pendingMessages.current[selectedId] ?? []),
       optimisticMessage,
     ];
-    setMessages((current) => ({
+    queryClient.setQueryData(["chat-messages", selectedId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
       ...current,
-      [selectedId]: [...(current[selectedId] ?? []), optimisticMessage],
-    }));
+      messages: uniqueMessages([...current.messages, optimisticMessage]),
+    } : current);
 
     try {
       const result = await sendChatMessage(token, selectedId, text);
       pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
         .filter((message) => message.id !== optimisticId);
-      setMessages((current) => ({
+      queryClient.setQueryData(["chat-messages", selectedId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
         ...current,
-        [selectedId]: (current[selectedId] ?? []).map((message) =>
-          message.id === optimisticId ? toChatMessage(result.chatMessage, user?.id) : message,
-        ),
-      }));
-      void loadChats(true);
+        messages: current.messages.map((message) => message.id === optimisticId ? toChatMessage(result.chatMessage, user?.id) : message),
+      } : current);
+      void queryClient.invalidateQueries({ queryKey: ["chats", user?.id] });
     } catch (cause) {
       pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
         .filter((message) => message.id !== optimisticId);
-      setMessages((current) => ({
+      queryClient.setQueryData(["chat-messages", selectedId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
         ...current,
-        [selectedId]: (current[selectedId] ?? []).filter((message) => message.id !== optimisticId),
-      }));
+        messages: current.messages.filter((message) => message.id !== optimisticId),
+      } : current);
       throw cause;
     }
   }
@@ -297,7 +366,7 @@ export function ChatsScreen() {
       </Card>
     </main>
   );
-  if (error) return <main className="flex h-svh items-center justify-center p-6 text-sm text-destructive">{error}</main>;
+  if (chatError) return <main className="flex h-svh items-center justify-center p-6 text-sm text-destructive">{chatError}</main>;
   if (!selected) return <main className="flex h-svh items-center justify-center p-6 text-sm text-muted-foreground">No chats yet. Start a DM from a creator profile.</main>;
 
   const selectedRequest = dmRequests.find((request) => request.chatId === selected.id);
@@ -357,7 +426,7 @@ export function ChatsScreen() {
             <h2 className="min-w-0 flex-1 truncate font-medium">{selected.name}</h2>
             <Badge variant="outline" className="border-white/10 text-muted-foreground">{selected.messages.length} messages</Badge>
           </header>
-          <div className="min-h-0 flex-1"><ChatMessages key={selected.id} messages={selected.messages} name={selected.name} initials={selected.initials} userAvatar={user?.avatar} loading={messagesLoading} /></div>
+          <div className="min-h-0 flex-1"><ChatMessages key={selected.id} messages={selected.messages} name={selected.name} initials={selected.initials} userAvatar={user?.avatar} loading={messagesLoading} hasMoreOlder={messagePagination?.hasMoreOlder} loadingOlder={messagesLoadingOlder} onLoadOlder={() => void loadOlderMessages(selected.id)} /></div>
           {composerError ? <p role="alert" className="px-4 py-2 text-sm text-destructive">{composerError}</p> : null}
           {buyerCannotReply || (selectedIsDirectMessage && !creatorCanRelease) ? (
             <div className="border-t border-white/5 bg-card/60 p-4 text-center text-sm text-muted-foreground">

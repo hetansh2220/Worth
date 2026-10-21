@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../db";
-import { chatMembers, chats, markets, messages, users } from "../db/schema";
+import { messages, users } from "../db/schema";
 import {
   createChatMessage,
   deleteChatMessage,
@@ -15,6 +15,8 @@ import {
   getMessageRateLimitKey,
   isRateLimited,
 } from "../lib/chat/rate-limit";
+import { getMessageOwner } from "../lib/chat/chat-helpers";
+import { canDeleteMessage, canEditMessage, canSendDmMessage } from "../lib/chat/message-permissions";
 import { publishChatEvent } from "../lib/chat/pubsub";
 import type { AppEnv } from "../types/app";
 
@@ -43,33 +45,6 @@ function getDateQuery(c: Context<AppEnv>, name: "before" | "after") {
 
 function getMessageId(c: Context<AppEnv>) {
   return z.string().uuid().safeParse(c.req.param("messageId"));
-}
-
-async function canSendDmMessage(chatId: string, userId: string) {
-  const [chat] = await db.select({ type: chats.type }).from(chats).where(eq(chats.id, chatId)).limit(1);
-  if (!chat || chat.type !== "DM") return true;
-  const members = await db.select({ userId: chatMembers.userId }).from(chatMembers).where(eq(chatMembers.chatId, chatId));
-  const memberIds = members.map((member) => member.userId);
-  const [creatorMarket] = await db.select({ userId: markets.userId }).from(markets)
-    .where(and(eq(markets.marketType, "dm"), inArray(markets.userId, memberIds))).limit(1);
-  if (creatorMarket?.userId === userId) return true;
-  // A buyer's one paid message is created by the escrow submit endpoint.
-  // Never allow the buyer to send another message through the normal chat API.
-  return false;
-}
-
-async function getMessageOwner(messageId: string, chatId: string) {
-  const [message] = await db
-    .select({
-      id: messages.id,
-      senderId: messages.senderId,
-      deletedAt: messages.deletedAt,
-    })
-    .from(messages)
-    .where(and(eq(messages.id, messageId), eq(messages.chatId, chatId)))
-    .limit(1);
-
-  return message;
 }
 
 export async function getMessages(c: Context<AppEnv>) {
@@ -235,7 +210,7 @@ export async function editMessage(c: Context<AppEnv>) {
       );
     }
 
-    if (message.senderId !== c.get("currentUserId")) {
+    if (!canEditMessage(message, c.get("currentUserId"))) {
       return c.json(
         {
           success: false,
@@ -312,10 +287,7 @@ export async function removeMessage(c: Context<AppEnv>) {
       );
     }
 
-    if (
-      message.senderId !== c.get("currentUserId") &&
-      c.get("chatAdminId") !== c.get("currentUserId")
-    ) {
+    if (!canDeleteMessage(message, c.get("currentUserId"), c.get("chatAdminId"))) {
       return c.json(
         {
           success: false,

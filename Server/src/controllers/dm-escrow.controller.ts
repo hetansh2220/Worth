@@ -13,7 +13,7 @@ import {
   getDmConnection,
   prepareDmOrder,
   signDmOrderTransaction,
-} from "../lib/worth/dm-escrow";
+} from "../lib/dm/dm-escrow";
 import type { AppEnv } from "../types/app";
 
 const prepareSchema = z.object({

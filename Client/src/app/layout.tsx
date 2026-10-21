@@ -6,6 +6,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { PrivyProvider } from "@/providers/privy-provider";
+import { QueryProvider } from "@/providers/query-provider";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -39,9 +40,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange
         >
           <PrivyProvider>
-            <Suspense fallback={<div className="min-h-svh bg-background" role="status" aria-label="Loading page" />}>
-              <AppShell>{children}</AppShell>
-            </Suspense>
+            <QueryProvider>
+              <Suspense fallback={<div className="min-h-svh bg-background" role="status" aria-label="Loading page" />}>
+                <AppShell>{children}</AppShell>
+              </Suspense>
+            </QueryProvider>
           </PrivyProvider>
         </ThemeProvider>
       </body>

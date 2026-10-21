@@ -19,15 +19,25 @@ export type ChatMessage = {
   attachments?: ChatAttachment[];
 };
 
-export function ChatMessages({ messages, name, initials, userAvatar, loading = false }: { messages: ChatMessage[]; name: string; initials: string; userAvatar?: string; loading?: boolean }) {
+export function ChatMessages({ messages, name, initials, userAvatar, loading = false, hasMoreOlder = false, loadingOlder = false, onLoadOlder }: { messages: ChatMessage[]; name: string; initials: string; userAvatar?: string; loading?: boolean; hasMoreOlder?: boolean; loadingOlder?: boolean; onLoadOlder?: () => void }) {
+  const seenMessageIds = new Set<string>();
+  const visibleMessages = messages.filter((message) => {
+    if (seenMessageIds.has(message.id)) return false;
+    seenMessageIds.add(message.id);
+    return true;
+  });
+
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller>
-        <MessageScrollerViewport aria-label={`Conversation with ${name}`}>
+        <MessageScrollerViewport aria-label={`Conversation with ${name}`} onScroll={(event) => {
+          if (event.currentTarget.scrollTop < 80 && hasMoreOlder && !loadingOlder) onLoadOlder?.();
+        }}>
           <MessageScrollerContent className="p-4">
+            {loadingOlder ? <Skeleton className="mx-auto h-5 w-28 rounded-full" /> : null}
             {loading && <div className="space-y-5"><div className="flex items-center gap-3"><Skeleton className="size-8 rounded-full" /><Skeleton className="h-9 w-36 rounded-2xl" /></div><div className="flex items-center justify-end gap-3"><Skeleton className="h-9 w-44 rounded-2xl" /><Skeleton className="size-8 rounded-full" /></div></div>}
-            {!loading && messages.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Start the conversation with a message.</p> : null}
-            {!loading && messages.map((message) => (
+            {!loading && visibleMessages.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Start the conversation with a message.</p> : null}
+            {!loading && visibleMessages.map((message) => (
               <MessageScrollerItem key={message.id} messageId={message.id}>
                 <MessageGroup>
                   <Message align={message.outgoing ? "end" : "start"}>

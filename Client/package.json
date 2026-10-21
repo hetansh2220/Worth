@@ -17,6 +17,7 @@
     "@shadcn/react": "^0.3.1",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
+    "@tanstack/react-query": "^5.104.5",
     "bn.js": "^5.2.5",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",

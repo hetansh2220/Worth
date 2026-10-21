@@ -38,8 +38,15 @@ export function getMyChats(token: string) {
   return apiFetch<{ success: true; chats: Chat[] }>("/chats", {}, token);
 }
 
-export function getChatMessages(token: string, chatId: string) {
-  return apiFetch<{ success: true; messages: ServerChatMessage[] }>(`/chats/${chatId}/messages?limit=100`, {}, token);
+export function getChatMessages(token: string, chatId: string, options: { limit?: number; before?: string; after?: string } = {}) {
+  const params = new URLSearchParams({ limit: String(options.limit ?? 100) });
+  if (options.before) params.set("before", options.before);
+  if (options.after) params.set("after", options.after);
+  return apiFetch<{ success: true; messages: ServerChatMessage[]; olderCursor: string | null; newerCursor: string | null; hasMoreOlder: boolean; hasMoreNewer: boolean }>(
+    `/chats/${chatId}/messages?${params.toString()}`,
+    {},
+    token,
+  );
 }
 
 export function markChatRead(token: string, chatId: string) {

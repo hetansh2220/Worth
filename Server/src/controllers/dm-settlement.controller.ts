@@ -7,7 +7,7 @@ import { db } from "../db";
 import { dmRequests, users } from "../db/schema";
 import { createChatMessage } from "../lib/chat/messages";
 import { publishChatEvent } from "../lib/chat/pubsub";
-import { getDmConnection, prepareDmSettlement } from "../lib/worth/dm-escrow";
+import { getDmConnection, prepareDmSettlement } from "../lib/dm/dm-escrow";
 import type { AppEnv } from "../types/app";
 
 const requestIdSchema = z.string().uuid();
