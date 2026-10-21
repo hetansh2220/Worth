@@ -16,7 +16,7 @@ import {
   isRateLimited,
 } from "./rate-limit";
 import { getChatTopic } from "./pubsub";
-import { getMessageOwner, hasChatAccess } from "./chat-helpers";
+import { getMessageOwner, hasChatAccess, isTransientNetworkError } from "./chat-helpers";
 import { canDeleteMessage, canEditMessage, canSendDmMessage } from "./message-permissions";
 import { privy } from "../privy";
 
@@ -136,7 +136,10 @@ export async function upgradeChatWebSocket(
     return new Response("WebSocket upgrade failed", { status: 400 });
   } catch (error) {
     console.error("Chat websocket upgrade error:", error);
-    return new Response("Invalid or expired token", { status: 401 });
+    return new Response(
+      isTransientNetworkError(error) ? "Chat service temporarily unavailable" : "Invalid or expired token",
+      { status: isTransientNetworkError(error) ? 503 : 401 },
+    );
   }
 }
 

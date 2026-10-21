@@ -13,7 +13,7 @@ import { Card } from "@/components/ui/card";
 import { ChatComposer, type ChatAttachment } from "@/components/chats/chat-composer";
 import { ChatMessages, type ChatMessage } from "@/components/chats/chat-messages";
 import { ConversationList, type Conversation } from "@/components/chats/conversation-list";
-import { getChatMessages, getMyChats, markChatRead, sendChatMessage, type Chat, type ServerChatMessage } from "@/api/chats";
+import { getChatMessages, getMyChats, markChatRead, sendChatMessage, type Chat, type ChatMessagesResponse, type ServerChatMessage } from "@/api/chats";
 import { getMyDmRequests, prepareDmSettlement, submitDmSettlement } from "@/api/dm-requests";
 import { useCurrentUser } from "@/hooks/users";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,15 @@ function uniqueMessages(messages: ChatMessage[]) {
   });
 }
 
+function uniqueServerMessages(messages: ServerChatMessage[]) {
+  const seen = new Set<string>();
+  return messages.filter((message) => {
+    if (seen.has(message.id)) return false;
+    seen.add(message.id);
+    return true;
+  });
+}
+
 export function ChatsScreen() {
   const { getAccessToken } = usePrivy();
   const { wallets, ready: walletsReady } = useSolanaWallets();
@@ -89,10 +98,10 @@ export function ChatsScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showThread, setShowThread] = useState(false);
   const [messagesLoadingOlder, setMessagesLoadingOlder] = useState(false);
+  const [latestMessages, setLatestMessages] = useState<Record<string, ChatMessage>>({});
   const [composerError, setComposerError] = useState("");
   const [refundPending, setRefundPending] = useState(false);
   const pendingMessages = useRef<Record<string, ChatMessage[]>>({});
-  const socketRef = useRef<WebSocket | null>(null);
   const queryClient = useQueryClient();
 
   const chatsQuery = useQuery({
@@ -105,6 +114,7 @@ export function ChatsScreen() {
     },
   });
   const chats = chatsQuery.data?.chats ?? [];
+  const chatIdsKey = chats.map((chat) => chat.id).join(",");
 
   const dmRequestsQuery = useQuery({
     queryKey: ["dm-requests", user?.id],
@@ -150,13 +160,14 @@ export function ChatsScreen() {
       const token = await getAccessToken();
       if (!token) return;
       const result = await getChatMessages(token, chatId, { before: pagination.olderCursor });
-      const olderMessages = result.messages.map((message) => toChatMessage(message, user?.id));
-      queryClient.setQueryData(["chat-messages", chatId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
+      queryClient.setQueryData(["chat-messages", chatId, user?.id], (current: ChatMessagesResponse | undefined) => current ? {
         ...current,
-        messages: uniqueMessages([...olderMessages, ...current.messages]),
+        messages: uniqueServerMessages([...result.messages, ...current.messages]),
         olderCursor: result.olderCursor,
         hasMoreOlder: result.hasMoreOlder,
       } : current);
+    } catch (cause) {
+      setComposerError(cause instanceof Error ? cause.message : "Could not load older messages");
     } finally {
       setMessagesLoadingOlder(false);
     }
@@ -183,12 +194,15 @@ export function ChatsScreen() {
   }, [getAccessToken, queryClient, user?.id]);
 
   useEffect(() => {
-    if (!selectedId || !user) return;
-    void markSelectedChatRead(selectedId);
+    if (!user || !chatIdsKey) return;
+    if (selectedId) void markSelectedChatRead(selectedId);
+    const activeSelectedId = selectedId;
     let disposed = false;
-    let reconnectTimer: number | undefined;
+    const chatIds = chatIdsKey.split(",");
+    const sockets = new Map<string, WebSocket>();
+    const reconnectTimers = new Map<string, number>();
 
-    const applyRealtimeMessage = (event: MessageEvent<string>) => {
+    const applyRealtimeMessage = (chatId: string, event: MessageEvent<string>) => {
       let parsed: { type?: string; message?: ServerChatMessage };
       try {
         parsed = JSON.parse(event.data) as { type?: string; message?: ServerChatMessage };
@@ -198,56 +212,73 @@ export function ChatsScreen() {
       if (!parsed.message || !["message.created", "message.updated", "message.deleted"].includes(parsed.type ?? "")) return;
 
       const nextMessage = toChatMessage(parsed.message, user?.id);
-      queryClient.setQueryData(["chat-messages", selectedId, user.id], (current: typeof messagesQuery.data | undefined) => {
-        if (!current) return current;
-        const existing = current.messages;
-        if (parsed.type === "message.created") {
-          if (existing.some((message) => message.id === nextMessage.id)) return current;
-          return { ...current, messages: uniqueMessages([...existing, nextMessage]) };
-        }
-        return {
+      setLatestMessages((current) => ({ ...current, [chatId]: nextMessage }));
+
+      if (chatId === activeSelectedId) {
+        queryClient.setQueryData(["chat-messages", chatId, user.id], (current: ChatMessagesResponse | undefined) => {
+          if (!current) return current;
+          const existing = current.messages;
+          if (parsed.type === "message.created") {
+            if (existing.some((message) => message.id === nextMessage.id)) return current;
+            return { ...current, messages: uniqueServerMessages([...existing, parsed.message!]) };
+          }
+          return {
+            ...current,
+            messages: existing.map((message) => message.id === nextMessage.id ? parsed.message! : message),
+          };
+        });
+      }
+
+      if (parsed.type === "message.created" && chatId !== activeSelectedId) {
+        queryClient.setQueryData(["chats", user.id], (current: { success: true; chats: Chat[] } | undefined) => current ? ({
           ...current,
-          messages: existing.map((message) => message.id === nextMessage.id ? nextMessage : message),
-        };
-      });
+          chats: current.chats.map((chat) => chat.id === chatId
+            ? { ...chat, unreadCount: (chat.unreadCount ?? 0) + 1, updatedAt: parsed.message?.createdAt ?? chat.updatedAt }
+            : chat),
+        }) : current);
+      }
 
       if (parsed.type === "message.created") {
-        pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
+        pendingMessages.current[chatId] = (pendingMessages.current[chatId] ?? [])
           .filter((message) => message.id !== parsed.message?.id);
       }
     };
 
-    const connect = async () => {
+    const connect = async (chatId: string) => {
       const token = await getAccessToken();
       if (!token || disposed) return;
-      const socket = new WebSocket(`${WS_URL}/chats/${selectedId}/ws`, [`privy-token.${token}`]);
-      socketRef.current = socket;
-      socket.onmessage = applyRealtimeMessage;
+      const socket = new WebSocket(`${WS_URL}/chats/${chatId}/ws`, [`privy-token.${token}`]);
+      sockets.set(chatId, socket);
+      socket.onmessage = (event) => applyRealtimeMessage(chatId, event);
       socket.onclose = () => {
-        if (!disposed) reconnectTimer = window.setTimeout(() => void connect(), 3000);
+        sockets.delete(chatId);
+        if (!disposed) reconnectTimers.set(chatId, window.setTimeout(() => void connect(chatId), 3000));
       };
     };
 
     const refresh = () => {
       void queryClient.invalidateQueries({ queryKey: ["chats", user.id] });
       void queryClient.invalidateQueries({ queryKey: ["dm-requests", user.id] });
-      void queryClient.invalidateQueries({ queryKey: ["chat-messages", selectedId, user.id] });
+      if (activeSelectedId) void queryClient.invalidateQueries({ queryKey: ["chat-messages", activeSelectedId, user.id] });
     };
     window.addEventListener("worth:chat-updated", refresh);
-    void connect();
+    for (const chatId of chatIds) void connect(chatId);
     return () => {
       disposed = true;
       window.removeEventListener("worth:chat-updated", refresh);
-      if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      socketRef.current?.close();
-      socketRef.current = null;
+      for (const timer of reconnectTimers.values()) window.clearTimeout(timer);
+      for (const socket of sockets.values()) socket.close();
+      sockets.clear();
     };
-  }, [getAccessToken, markSelectedChatRead, queryClient, selectedId, user]);
+  }, [chatIdsKey, getAccessToken, markSelectedChatRead, queryClient, selectedId, user]);
 
   const conversations = useMemo(() => {
     if (!user) return [];
-    return chats.map((chat) => ({ ...toConversation(chat, user.id), messages: chat.id === selectedId ? messages : [] }));
-  }, [chats, messages, selectedId, user]);
+    return chats.map((chat) => ({
+      ...toConversation(chat, user.id),
+      messages: chat.id === selectedId ? messages : latestMessages[chat.id] ? [latestMessages[chat.id]] : [],
+    }));
+  }, [chats, latestMessages, messages, selectedId, user]);
   const selected = conversations.find((conversation) => conversation.id === selectedId);
 
   function selectConversation(id: string) {
@@ -257,7 +288,7 @@ export function ChatsScreen() {
 
   async function sendMessage(text: string, attachments: ChatAttachment[]) {
     void attachments;
-    if (!selectedId) return;
+    if (!selectedId || !user) return;
     const token = await getAccessToken();
     if (!token) throw new Error("Authentication required");
     setComposerError("");
@@ -333,24 +364,45 @@ export function ChatsScreen() {
       ...(pendingMessages.current[selectedId] ?? []),
       optimisticMessage,
     ];
-    queryClient.setQueryData(["chat-messages", selectedId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
-      ...current,
-      messages: uniqueMessages([...current.messages, optimisticMessage]),
-    } : current);
+    const optimisticServerMessage: ServerChatMessage = {
+      id: optimisticId,
+      chatId: selectedId,
+      content: text,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      editedAt: null,
+      deletedAt: null,
+      sender: {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        avatar: user.avatar,
+      },
+    };
+    const messagesQueryKey = ["chat-messages", selectedId, user.id] as const;
+    await queryClient.cancelQueries({ queryKey: messagesQueryKey });
+    queryClient.setQueryData(messagesQueryKey, (current: ChatMessagesResponse | undefined): ChatMessagesResponse => ({
+      success: true,
+      messages: uniqueServerMessages([...(current?.messages ?? []), optimisticServerMessage]),
+      olderCursor: current?.olderCursor ?? null,
+      newerCursor: current?.newerCursor ?? null,
+      hasMoreOlder: current?.hasMoreOlder ?? false,
+      hasMoreNewer: current?.hasMoreNewer ?? false,
+    }));
 
     try {
       const result = await sendChatMessage(token, selectedId, text);
       pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
         .filter((message) => message.id !== optimisticId);
-      queryClient.setQueryData(["chat-messages", selectedId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
+      queryClient.setQueryData(messagesQueryKey, (current: ChatMessagesResponse | undefined) => current ? {
         ...current,
-        messages: current.messages.map((message) => message.id === optimisticId ? toChatMessage(result.chatMessage, user?.id) : message),
+        messages: current.messages.map((message) => message.id === optimisticId ? result.chatMessage : message),
       } : current);
       void queryClient.invalidateQueries({ queryKey: ["chats", user?.id] });
     } catch (cause) {
       pendingMessages.current[selectedId] = (pendingMessages.current[selectedId] ?? [])
         .filter((message) => message.id !== optimisticId);
-      queryClient.setQueryData(["chat-messages", selectedId, user?.id], (current: typeof messagesQuery.data | undefined) => current ? {
+      queryClient.setQueryData(messagesQueryKey, (current: ChatMessagesResponse | undefined) => current ? {
         ...current,
         messages: current.messages.filter((message) => message.id !== optimisticId),
       } : current);

@@ -30,6 +30,15 @@ export type ServerChatMessage = {
   sender: { id: string; username: string; displayName: string; avatar: string };
 };
 
+export type ChatMessagesResponse = {
+  success: true;
+  messages: ServerChatMessage[];
+  olderCursor: string | null;
+  newerCursor: string | null;
+  hasMoreOlder: boolean;
+  hasMoreNewer: boolean;
+};
+
 export function createDmChat(token: string, input: { userId: string }) {
   return apiFetch<{ success: true; chat: Chat }>("/chats/dm", { method: "POST", body: JSON.stringify(input) }, token);
 }
@@ -42,7 +51,7 @@ export function getChatMessages(token: string, chatId: string, options: { limit?
   const params = new URLSearchParams({ limit: String(options.limit ?? 100) });
   if (options.before) params.set("before", options.before);
   if (options.after) params.set("after", options.after);
-  return apiFetch<{ success: true; messages: ServerChatMessage[]; olderCursor: string | null; newerCursor: string | null; hasMoreOlder: boolean; hasMoreNewer: boolean }>(
+  return apiFetch<ChatMessagesResponse>(
     `/chats/${chatId}/messages?${params.toString()}`,
     {},
     token,

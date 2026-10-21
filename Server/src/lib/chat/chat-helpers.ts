@@ -33,7 +33,7 @@ export type ChatMember = {
   lastReadAt: Date | null;
 };
 
-function isTransientNetworkError(error: unknown) {
+export function isTransientNetworkError(error: unknown) {
   const message = String(error);
   return /ECONNRESET|socket connection was closed|fetch failed|Failed to fetch|network/i.test(message);
 }
