@@ -8,7 +8,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { users } from "../db/schema";
 import type { AppEnv } from "../types/app";
-import { USDC_DEVNET } from "../lib/meteora/creator-token-launch";
+import { USDC_DEVNET } from "../lib/meteora/creator-token-config";
 
 const RPC_URL = process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com";
 const portfolioHistoryRangeSchema = z.enum(["1d", "7d", "30d"]).default("7d");
@@ -16,7 +16,9 @@ const portfolioHistoryRangeSchema = z.enum(["1d", "7d", "30d"]).default("7d");
 function getUsdcAmount(tokenAccounts: Awaited<ReturnType<Connection["getParsedTokenAccountsByOwner"]>>) {
   return tokenAccounts.value.reduce((total, account) => {
     const info = account.account.data.parsed?.info as { mint?: string; tokenAmount?: { uiAmountString?: string } } | undefined;
-    return info?.mint === USDC_DEVNET.toBase58() ? total + Number(info.tokenAmount?.uiAmountString ?? 0) : total;
+    return info?.mint === USDC_DEVNET.toBase58()
+      ? total + Number(info?.tokenAmount?.uiAmountString ?? 0)
+      : total;
   }, 0);
 }
 

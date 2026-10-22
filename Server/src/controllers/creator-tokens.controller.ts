@@ -4,7 +4,10 @@ import { z } from "zod";
 
 import { db } from "../db";
 import { users } from "../db/schema";
-import { launchCreatorTokenDevnet } from "../lib/meteora/creator-token-launch";
+import {
+  launchCreatorTokenDevnet,
+  settleTradingFeesDevnet,
+} from "../lib/meteora/creator-token-launch";
 import { prepareCreatorTokenLaunch } from "../lib/meteora/creator-token-launch";
 import { Connection, PublicKey, SendTransactionError, Transaction } from "@solana/web3.js";
 import {
@@ -16,7 +19,7 @@ import {
 import { BN } from "@coral-xyz/anchor";
 import { DynamicBondingCurveClient } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import type { AppEnv } from "../types/app";
-import { USDC_DEVNET } from "../lib/meteora/creator-token-launch";
+import { USDC_DEVNET } from "../lib/meteora/creator-token-config";
 import { ensurePrivateGroupForCreator } from "./chats.controller";
 
 const creatorTokenLaunchSchema = z.object({
@@ -44,6 +47,7 @@ const prepareSwapSchema = z.object({
   minimumAmountOut: z.string().regex(/^\d+$/),
 });
 const submitSwapSchema = z.object({ signedTransaction: z.string().min(20) });
+const settleFeesSchema = z.object({ creatorUsername: z.string().trim().min(1).max(20) });
 
 const chartRangeSchema = z.enum(["1d", "7d", "30d"]).default("1d");
 
@@ -524,7 +528,7 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
         );
       }
 
-      if (error.message.includes("Token launch wallet not found")) {
+      if (error.message.includes("Token launch wallet is not configured")) {
         return c.json(
           {
             success: false,
@@ -541,6 +545,62 @@ export async function launchMyCreatorToken(c: Context<AppEnv>) {
         message: error instanceof Error ? error.message : "Failed to launch creator token",
       },
       500
+    );
+  }
+}
+
+export async function settleCreatorTradingFees(c: Context<AppEnv>) {
+  const parsed = settleFeesSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ success: false, message: "Creator username is required" }, 400);
+  }
+
+  try {
+    const [creator] = await db
+      .select()
+      .from(users)
+      .where(eq(users.username, parsed.data.creatorUsername))
+      .limit(1);
+
+    if (!creator?.token) {
+      return c.json({ success: false, message: "Creator token is not launched" }, 404);
+    }
+
+    const connection = new Connection(
+      process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com",
+      "confirmed",
+    );
+    const client = new DynamicBondingCurveClient(connection, "confirmed");
+    const resolvedPool = await resolveCreatorPool(client, creator);
+    if (!resolvedPool) {
+      return c.json({ success: false, message: "Creator pool was not found on-chain" }, 404);
+    }
+
+    if (!resolvedPool.pool.poolState.isMigrated) {
+      return c.json(
+        {
+          success: false,
+          message: "Creator token has not graduated yet. Fees remain pending in Meteora.",
+          graduated: false,
+        },
+        409,
+      );
+    }
+
+    const result = await settleTradingFeesDevnet({
+      poolAddress: resolvedPool.address.toBase58(),
+      creatorWallet: creator.walletAddress,
+    });
+
+    return c.json({ success: true, graduated: true, ...result }, 200);
+  } catch (error) {
+    console.error("Settle creator trading fees error:", error);
+    return c.json(
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "Failed to settle trading fees",
+      },
+      500,
     );
   }
 }

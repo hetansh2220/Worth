@@ -292,6 +292,18 @@ export function ProfileTradingPanel({
                 });
                 await connection.confirmTransaction(signature, "confirmed");
                 console.log("Trade submitted directly to Solana", { signature });
+                try {
+                  const feeMetrics = await meteora.state.getPoolFeeMetrics(discoveredPool.publicKey);
+                  console.info("Meteora trading fee balances after trade", {
+                    pool: discoveredPool.publicKey.toBase58(),
+                    creatorShareQuoteToken: feeMetrics.current.creatorQuoteFee.toString(),
+                    worthShareQuoteToken: feeMetrics.current.partnerQuoteFee.toString(),
+                    quoteToken: USDC_DEVNET.toBase58(),
+                    status: "pending in Meteora until claimed",
+                  });
+                } catch (feeError) {
+                  console.warn("Could not load trading fee balances after trade", feeError);
+                }
                 window.dispatchEvent(new Event("worth:portfolio-updated"));
                 void refreshUsdcBalance();
                 setWalletNotice(

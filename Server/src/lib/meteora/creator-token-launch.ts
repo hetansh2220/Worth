@@ -1,40 +1,25 @@
 import {
-  Connection,
   Keypair,
   PublicKey,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import {
-  ActivationType,
-  BaseFeeMode,
-  CollectFeeMode,
   DynamicBondingCurveClient,
-  MigrationFeeOption,
-  MigrationOption,
-  TokenAuthorityOption,
-  TokenDecimal,
-  TokenType,
-  buildCurveWithMarketCap,
   deriveDbcPoolAddress,
 } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import bs58 from "bs58";
 import BN from "bn.js";
 
 import { createTokenMetadataUri } from "../pinata";
-
-const DEFAULT_DEVNET_RPC_URL = "https://api.devnet.solana.com";
-export const USDC_DEVNET = new PublicKey(
-  "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
-);
-
-function getInitialPoolLiquidity() {
-  const amount = process.env.INITIAL_POOL_LIQUIDITY_USDC ?? "1";
-  const parsed = Number(amount);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error("INITIAL_POOL_LIQUIDITY_USDC must be a positive number");
-  }
-  return new BN(Math.round(parsed * 1_000_000));
-}
+import {
+  CREATOR_TRADING_FEE_PERCENTAGE,
+  getCreatorTokenCurveConfig,
+  getInitialPoolLiquidity,
+  getMeteoraConnection,
+  TRADING_FEE_BPS,
+  USDC_DEVNET,
+  WORTH_TRADING_FEE_PERCENTAGE,
+} from "./creator-token-config";
 
 type LaunchCreatorTokenParams = {
   name: string;
@@ -47,13 +32,6 @@ type LaunchCreatorTokenParams = {
 export type PrepareCreatorTokenLaunchParams = LaunchCreatorTokenParams & {
   payer: PublicKey;
 };
-
-function getConnection() {
-  return new Connection(
-    process.env.SOLANA_RPC_URL ?? DEFAULT_DEVNET_RPC_URL,
-    "confirmed"
-  );
-}
 
 async function getLaunchWallet() {
   const privateKey = process.env.WORTH_ADMIN_PRIVATE_KEY?.trim();
@@ -68,21 +46,7 @@ async function getLaunchWallet() {
     }
   }
 
-  const walletPath =
-    process.env.TOKEN_LAUNCH_WALLET_PATH ??
-    process.env.DEVNET_WALLET_PATH ??
-    "./devnet-wallet.json";
-
-  const walletFile = Bun.file(walletPath);
-  const exists = await walletFile.exists();
-
-  if (!exists) {
-    throw new Error("Token launch wallet is not configured. Set WORTH_ADMIN_PRIVATE_KEY or TOKEN_LAUNCH_WALLET_PATH");
-  }
-
-  const walletSecret = await walletFile.json();
-
-  return Keypair.fromSecretKey(Uint8Array.from(walletSecret));
+  throw new Error("Token launch wallet is not configured. Set WORTH_ADMIN_PRIVATE_KEY");
 }
 
 let launchWalletAddressPromise: Promise<string> | null = null;
@@ -92,69 +56,10 @@ export function getLaunchWalletAddress() {
   return launchWalletAddressPromise;
 }
 
-function getCurveConfig() {
-  return buildCurveWithMarketCap({
-    token: {
-      tokenType: TokenType.SPLToken,
-      tokenBaseDecimal: TokenDecimal.SIX,
-      tokenQuoteDecimal: TokenDecimal.NINE,
-      tokenAuthorityOption: TokenAuthorityOption.Immutable,
-      // Meteora uses this value as the displayed total token supply.
-      totalTokenSupply: 100_000,
-      leftover: 0,
-    },
-
-    fee: {
-      baseFeeParams: {
-        baseFeeMode: BaseFeeMode.FeeSchedulerLinear,
-        feeSchedulerParam: {
-          startingFeeBps: 100,
-          endingFeeBps: 100,
-          numberOfPeriod: 0,
-          totalDuration: 0,
-        },
-      },
-      dynamicFeeEnabled: true,
-      collectFeeMode: CollectFeeMode.QuoteToken,
-      creatorTradingFeePercentage: 50,
-      poolCreationFee: 0,
-      enableFirstSwapWithMinFee: false,
-    },
-
-    migration: {
-      migrationOption: MigrationOption.MET_DAMM_V2,
-      migrationFeeOption: MigrationFeeOption.FixedBps200,
-      migrationFee: {
-        feePercentage: 0,
-        creatorFeePercentage: 0,
-      },
-    },
-
-    liquidityDistribution: {
-      partnerLiquidityPercentage: 50,
-      partnerPermanentLockedLiquidityPercentage: 5,
-      creatorLiquidityPercentage: 40,
-      creatorPermanentLockedLiquidityPercentage: 5,
-    },
-
-    lockedVesting: {
-      totalLockedVestingAmount: 0,
-      numberOfVestingPeriod: 0,
-      cliffUnlockAmount: 0,
-      totalVestingDuration: 0,
-      cliffDurationFromMigrationTime: 0,
-    },
-
-    activationType: ActivationType.Timestamp,
-    initialMarketCap: 1,
-    migrationMarketCap: 5,
-  });
-}
-
 export async function prepareCreatorTokenLaunch({
   name, symbol, description, imageUrl, metadataUri, payer,
 }: PrepareCreatorTokenLaunchParams) {
-  const connection = getConnection();
+  const connection = getMeteoraConnection();
   const client = new DynamicBondingCurveClient(connection, "confirmed");
   const config = Keypair.generate();
   const baseMint = Keypair.generate();
@@ -168,7 +73,7 @@ export async function prepareCreatorTokenLaunch({
     leftoverReceiver: payer,
     payer,
     quoteMint: USDC_DEVNET,
-    ...getCurveConfig(),
+    ...getCreatorTokenCurveConfig(),
   });
   createConfigTx.partialSign(config);
 
@@ -244,12 +149,24 @@ export async function launchCreatorTokenDevnet({
   imageUrl,
   metadataUri,
 }: LaunchCreatorTokenParams) {
-  const connection = getConnection();
+  const connection = getMeteoraConnection();
   const wallet = await getLaunchWallet();
   const client = new DynamicBondingCurveClient(connection, "confirmed");
-  const curveConfig = getCurveConfig();
+  const curveConfig = getCreatorTokenCurveConfig();
   const config = Keypair.generate();
   const baseMint = Keypair.generate();
+
+  console.info("Creator token launch fee configuration", {
+    tradingFeeBps: TRADING_FEE_BPS,
+    tradingFeePercent: TRADING_FEE_BPS / 100,
+    worthFeeSharePercent: WORTH_TRADING_FEE_PERCENTAGE,
+    creatorFeeSharePercent: CREATOR_TRADING_FEE_PERCENTAGE,
+    feeCurrency: "USDC",
+    adminWallet: wallet.publicKey.toBase58(),
+    feeClaimer: wallet.publicKey.toBase58(),
+    poolCreator: wallet.publicKey.toBase58(),
+  });
+
   const finalMetadata = metadataUri
     ? {
         imageUri: imageUrl,
@@ -333,5 +250,98 @@ export async function launchCreatorTokenDevnet({
     configAddress: config.publicKey.toBase58(),
     configSignature,
     poolSignature,
+  };
+}
+
+/**
+ * Claims both fee shares for an admin-launched pool:
+ * - creator share to the creator wallet
+ * - Worth partner share back to the Worth admin wallet
+ */
+export async function settleTradingFeesDevnet({
+  poolAddress,
+  creatorWallet,
+}: {
+  poolAddress: string;
+  creatorWallet: string;
+}) {
+  const connection = getMeteoraConnection();
+  const adminWallet = await getLaunchWallet();
+  const receiver = new PublicKey(creatorWallet);
+  const pool = new PublicKey(poolAddress);
+  const client = new DynamicBondingCurveClient(connection, "confirmed");
+  const metrics = await client.state.getPoolFeeMetrics(pool);
+  const creatorBaseFee = new BN(metrics.current.creatorBaseFee.toString());
+  const creatorQuoteFee = new BN(metrics.current.creatorQuoteFee.toString());
+  const worthBaseFee = new BN(metrics.current.partnerBaseFee.toString());
+  const worthQuoteFee = new BN(metrics.current.partnerQuoteFee.toString());
+
+  console.info("Trading fee balances before settlement", {
+    pool: pool.toBase58(),
+    creatorWallet: receiver.toBase58(),
+    worthAdminWallet: adminWallet.publicKey.toBase58(),
+    creatorShareQuoteToken: creatorQuoteFee.toString(),
+    worthShareQuoteToken: worthQuoteFee.toString(),
+    quoteToken: USDC_DEVNET.toBase58(),
+    status: "pending in Meteora pool",
+  });
+
+  let creatorSignature: string | null = null;
+  let worthSignature: string | null = null;
+
+  if (creatorBaseFee.toString() !== "0" || creatorQuoteFee.toString() !== "0") {
+    const creatorTransaction = await client.creator.claimCreatorTradingFeeToReceiver({
+      creator: adminWallet.publicKey,
+      payer: adminWallet.publicKey,
+      pool,
+      maxBaseAmount: creatorBaseFee,
+      maxQuoteAmount: creatorQuoteFee,
+      receiver,
+    });
+
+    creatorSignature = await sendAndConfirmTransaction(
+      connection,
+      creatorTransaction,
+      [adminWallet],
+      { commitment: "confirmed" },
+    );
+  }
+
+  if (worthBaseFee.toString() !== "0" || worthQuoteFee.toString() !== "0") {
+    const worthTransaction = await client.partner.claimPartnerTradingFeeToReceiver({
+      feeClaimer: adminWallet.publicKey,
+      payer: adminWallet.publicKey,
+      pool,
+      maxBaseAmount: worthBaseFee,
+      maxQuoteAmount: worthQuoteFee,
+      receiver: adminWallet.publicKey,
+    });
+
+    worthSignature = await sendAndConfirmTransaction(
+      connection,
+      worthTransaction,
+      [adminWallet],
+      { commitment: "confirmed" },
+    );
+  }
+
+  console.info("Trading fee settlement completed", {
+    pool: pool.toBase58(),
+    creatorWallet: receiver.toBase58(),
+    worthAdminWallet: adminWallet.publicKey.toBase58(),
+    creatorShareSent: creatorSignature !== null,
+    worthShareSent: worthSignature !== null,
+    creatorSignature,
+    worthSignature,
+  });
+
+  return {
+    settled: creatorSignature !== null || worthSignature !== null,
+    creatorWallet: receiver.toBase58(),
+    worthAdminWallet: adminWallet.publicKey.toBase58(),
+    creatorQuoteAmount: creatorQuoteFee.toString(),
+    worthQuoteAmount: worthQuoteFee.toString(),
+    creatorSignature,
+    worthSignature,
   };
 }
